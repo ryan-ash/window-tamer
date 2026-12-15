@@ -1,6 +1,47 @@
+# Build output
 build/
+[Bb]in/
+[Oo]bj/
+x64/
+x86/
+[Dd]ebug/
+[Rr]elease/
+
+# Binaries & build artifacts
+*.exe
+*.dll
+*.lib
+*.pdb
+*.ilk
+*.obj
+*.o
+*.pch
+*.ipch
+*.iobj
+*.ipdb
+*.res
+*.tlog
+*.idb
+*.exp
+*.manifest.res
+*.lastbuildstate
+*.log
+
+# Visual Studio
 .vs/
 *.user
 *.aps
-bin/
-obj/
+*.ncb
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+ipch/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
+Thumbs.db
+desktop.ini
