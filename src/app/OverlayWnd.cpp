@@ -68,7 +68,8 @@ void COverlayWnd::Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius,
 
 // ---------- pick mode ----------
 
-void COverlayWnd::ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius) {
+void COverlayWnd::ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window) {
+    target_ = window;
     Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false, true);
 }
 
@@ -84,7 +85,8 @@ void COverlayWnd::Pick(int mon, int zone) {
 
 // ---------- drag mode ----------
 
-void COverlayWnd::ShowDrag(const std::vector<wt::MonitorLayout>& layouts, int iconRadius) {
+void COverlayWnd::ShowDrag(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window) {
+    target_ = window;
     // Drag mode never modifies the layouts.
     Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false, false);
 }
@@ -94,9 +96,10 @@ static bool Same(const wt::SnapResult& a, const wt::SnapResult& b) {
            a.lineX == b.lineX && a.lineY == b.lineY && a.target == b.target;
 }
 
-void COverlayWnd::UpdateDrag(const wt::SnapResult& snap) {
-    if (edit_ || pick_ || Same(snap, snap_)) return;
+void COverlayWnd::UpdateDrag(const wt::SnapResult& snap, const wt::Rect& window) {
+    if (edit_ || pick_ || (Same(snap, snap_) && target_ == window)) return;
     snap_ = snap;
+    target_ = window;
     Render();
 }
 
@@ -105,6 +108,7 @@ void COverlayWnd::HideDrag() { if (!edit_ && !pick_) FadeOut(); }
 // ---------- edit mode ----------
 
 void COverlayWnd::ShowEdit(std::vector<wt::MonitorLayout>& layouts, int iconRadius) {
+    target_.reset();
     Begin(&layouts, iconRadius, true, false);
 }
 
@@ -413,6 +417,12 @@ void COverlayWnd::Render() {
             Pen ghost(theme::Accent, 2.0f);
             ghost.SetDashStyle(DashStyleDash);
             g.DrawRectangle(&ghost, Local(snap_.target, o));
+        }
+        if (target_ && !edit_) {   // the window we're placing, in dark cyan
+            Pen frame(theme::TargetFrame, 3.0f);
+            RectF r = Local(*target_, o);
+            r.Inflate(1.5f, 1.5f);
+            g.DrawRectangle(&frame, r);
         }
         if (edit_ || pick_) DrawEditExtras(g);
     }

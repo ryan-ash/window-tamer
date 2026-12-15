@@ -11,5 +11,6 @@
 #include <climits>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <string>

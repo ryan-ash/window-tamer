@@ -8,6 +8,7 @@ inline const Color Guide         {150, 120, 120, 130};  // zone edges
 inline const Color Ruler         {230, 190, 190, 200};  // draggable lines in edit mode
 inline const Color Accent        {255,  57, 255,  20};  // #39ff14: active line / zone / rhombus
 inline const Color ZoneHighlight { 60,  57, 255,  20};
+inline const Color TargetFrame   {255,   0, 170, 190};  // dark cyan: the window being placed
 inline const Color ZoneHover     { 35,  57, 255,  20};
 inline const Color IconFill      {220,  28,  28,  34};
 inline const Color IconFillHover {240,  40,  48,  40};

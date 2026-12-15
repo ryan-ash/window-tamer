@@ -186,7 +186,7 @@ void CTrayWnd::TogglePicker() {
     if (!winutil::IsSnappable(fg)) { ::MessageBeep(MB_ICONWARNING); return; }
     pickTarget_ = fg;
     RebuildLayouts();
-    overlay_.ShowPick(layouts_, engine_->Settings().iconRadiusPx);
+    overlay_.ShowPick(layouts_, engine_->Settings().iconRadiusPx, winutil::VisibleFrame(fg));
 }
 
 void CTrayWnd::ClosePicker() {
@@ -304,7 +304,7 @@ bool CTrayWnd::OnDragKey(const wt::Hotkey& hk) {
         if (zones[zi].hotkey == hk) {
             forcedMon_ = mi;
             forcedZone_ = zi;
-            overlay_.UpdateDrag(EvaluateNow());
+            overlay_.UpdateDrag(EvaluateNow(), winutil::VisibleFrame(dragged_));
             return true;
         }
     return false;
@@ -316,7 +316,7 @@ void CTrayWnd::OnMoveSizeStart(HWND hwnd) {
     dragged_ = hwnd;
     dragStart_ = winutil::VisibleFrame(hwnd);
     forcedMon_ = forcedZone_ = -1;
-    overlay_.ShowDrag(layouts_, engine_->Settings().iconRadiusPx);
+    overlay_.ShowDrag(layouts_, engine_->Settings().iconRadiusPx, dragStart_);
     kbHook_ = ::SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, ::GetModuleHandleW(nullptr), 0);
     SetTimer(kDragTimer, kDragTimerMs, nullptr);
 }
@@ -338,7 +338,7 @@ wt::SnapResult CTrayWnd::EvaluateNow() const {
 void CTrayWnd::OnTimer(UINT_PTR id) {
     if (id != kDragTimer) { CFrameWnd::OnTimer(id); return; }
     if (!dragged_ || !::IsWindow(dragged_)) { OnMoveSizeEnd(dragged_); return; }
-    overlay_.UpdateDrag(EvaluateNow());
+    overlay_.UpdateDrag(EvaluateNow(), winutil::VisibleFrame(dragged_));
 }
 
 void CTrayWnd::OnMoveSizeEnd(HWND hwnd) {

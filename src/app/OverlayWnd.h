@@ -14,8 +14,9 @@ public:
     bool Create(CWnd* notify);
 
     // Drag mode
-    void ShowDrag(const std::vector<wt::MonitorLayout>& layouts, int iconRadius);
-    void UpdateDrag(const wt::SnapResult& snap);   // redraws only if the result changed
+    void ShowDrag(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window);
+    // Redraws only if something changed. window = dragged window's current frame.
+    void UpdateDrag(const wt::SnapResult& snap, const wt::Rect& window);
     void HideDrag();
 
     // Edit mode: edits `layouts` in place.
@@ -24,7 +25,7 @@ public:
     bool IsEditing() const { return edit_; }
 
     // Pick mode
-    void ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius);
+    void ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window);
     void HidePick();
     bool IsPicking() const { return pick_; }
 
@@ -58,6 +59,7 @@ private:
     std::vector<wt::MonitorLayout>* layouts_ = nullptr;
     int iconRadius_ = 36;
     wt::SnapResult snap_;
+    std::optional<wt::Rect> target_;   // frame of the window being placed (drag / pick)
 
     bool edit_ = false;
     bool pick_ = false;
