@@ -39,28 +39,54 @@ bool COverlayWnd::Create(CWnd* notify) {
     return CreateLayered(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
 }
 
-void COverlayWnd::Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius, bool edit) {
+void COverlayWnd::Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius, bool edit, bool pick) {
     layouts_ = layouts;
     iconRadius_ = iconRadius;
     snap_ = {};
     edit_ = edit;
+    pick_ = pick;
     hoverMon_ = hoverZone_ = -1;
     hoverRuler_ = dragRuler_ = {};
     dragging_ = hoverClose_ = false;
 
-    // Drag mode lets every click through; edit mode takes mouse + keyboard.
-    if (edit) ModifyStyleEx(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, 0);
-    else      ModifyStyleEx(0, WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
+    // Drag mode lets every click through; edit and pick modes take mouse + keyboard.
+    if (edit || pick) ModifyStyleEx(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, 0);
+    else              ModifyStyleEx(0, WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
 
+    if (pick) {   // start with the zone nearest the cursor highlighted
+        CPoint p;
+        ::GetCursorPos(&p);
+        UpdateHover(p);
+    }
     Render();
     FadeIn();
+    if (edit || pick) {
+        SetForegroundWindow();
+        SetFocus();
+    }
+}
+
+// ---------- pick mode ----------
+
+void COverlayWnd::ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius) {
+    Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false, true);
+}
+
+void COverlayWnd::HidePick() {
+    if (!pick_) return;
+    pick_ = false;
+    FadeOut();
+}
+
+void COverlayWnd::Pick(int mon, int zone) {
+    if (notify_) notify_->PostMessage(WM_OVERLAY_PICK, WPARAM(mon), LPARAM(zone));
 }
 
 // ---------- drag mode ----------
 
 void COverlayWnd::ShowDrag(const std::vector<wt::MonitorLayout>& layouts, int iconRadius) {
     // Drag mode never modifies the layouts.
-    Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false);
+    Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false, false);
 }
 
 static bool Same(const wt::SnapResult& a, const wt::SnapResult& b) {
@@ -69,19 +95,17 @@ static bool Same(const wt::SnapResult& a, const wt::SnapResult& b) {
 }
 
 void COverlayWnd::UpdateDrag(const wt::SnapResult& snap) {
-    if (edit_ || Same(snap, snap_)) return;
+    if (edit_ || pick_ || Same(snap, snap_)) return;
     snap_ = snap;
     Render();
 }
 
-void COverlayWnd::HideDrag() { if (!edit_) FadeOut(); }
+void COverlayWnd::HideDrag() { if (!edit_ && !pick_) FadeOut(); }
 
 // ---------- edit mode ----------
 
 void COverlayWnd::ShowEdit(std::vector<wt::MonitorLayout>& layouts, int iconRadius) {
-    Begin(&layouts, iconRadius, true);
-    SetForegroundWindow();
-    SetFocus();
+    Begin(&layouts, iconRadius, true, false);
 }
 
 void COverlayWnd::HideEdit() {
@@ -128,7 +152,7 @@ void COverlayWnd::UpdateHover(CPoint p) {
             if (d < bestD) { bestD = d; mon = mi; zone = zi; }
         }
     }
-    RulerHit ruler = HitRuler(p);
+    RulerHit ruler = edit_ ? HitRuler(p) : RulerHit{};
     bool close = CloseButtonRect().PtInRect(p) != FALSE;
 
     if (mon != hoverMon_ || zone != hoverZone_ || ruler.monitor != hoverRuler_.monitor ||
@@ -139,7 +163,7 @@ void COverlayWnd::UpdateHover(CPoint p) {
 }
 
 void COverlayWnd::OnMouseMove(UINT flags, CPoint pt) {
-    if (!edit_) return CLayeredWnd::OnMouseMove(flags, pt);
+    if (!edit_ && !pick_) return CLayeredWnd::OnMouseMove(flags, pt);
     CPoint p = ToScreen(pt);
     if (dragging_) {
         auto& m = (*layouts_)[dragRuler_.monitor];
@@ -153,10 +177,15 @@ void COverlayWnd::OnMouseMove(UINT flags, CPoint pt) {
 }
 
 void COverlayWnd::OnLButtonDown(UINT, CPoint pt) {
-    if (!edit_) return;
+    if (!edit_ && !pick_) return;
     CPoint p = ToScreen(pt);
     if (CloseButtonRect().PtInRect(p)) {
-        if (notify_) notify_->PostMessage(WM_OVERLAY_EDIT_CLOSE);
+        if (notify_) notify_->PostMessage(WM_OVERLAY_CLOSE);
+        return;
+    }
+    if (pick_) {   // click anywhere = pick the highlighted zone
+        UpdateHover(p);
+        if (hoverZone_ >= 0) Pick(hoverMon_, hoverZone_);
         return;
     }
     RulerHit hit = HitRuler(p);
@@ -178,7 +207,7 @@ void COverlayWnd::OnLButtonUp(UINT, CPoint pt) {
 }
 
 BOOL COverlayWnd::OnSetCursor(CWnd* wnd, UINT hit, UINT msg) {
-    if (edit_) {
+    if (edit_ || pick_) {
         const RulerHit& r = dragging_ ? dragRuler_ : hoverRuler_;
         LPCWSTR cur = r.monitor >= 0 && !hoverClose_ ? (r.vertical ? IDC_SIZEWE : IDC_SIZENS)
                     : hoverClose_ ? IDC_HAND : IDC_ARROW;
@@ -189,13 +218,14 @@ BOOL COverlayWnd::OnSetCursor(CWnd* wnd, UINT hit, UINT msg) {
 }
 
 int COverlayWnd::OnMouseActivate(CWnd*, UINT, UINT) {
-    return edit_ ? MA_ACTIVATE : MA_NOACTIVATE;
+    return edit_ || pick_ ? MA_ACTIVATE : MA_NOACTIVATE;
 }
 
 void COverlayWnd::OnKeyDown(UINT vk, UINT, UINT) { RecordKey(vk); }
 void COverlayWnd::OnSysKeyDown(UINT vk, UINT, UINT) { RecordKey(vk); }   // Alt+key, F10
 
 void COverlayWnd::RecordKey(UINT vk) {
+    if (pick_) { PickKey(vk); return; }
     if (!edit_ || IsModifierKey(vk) || hoverMon_ < 0 || hoverZone_ < 0) return;
     wt::Hotkey hk{ int(vk), winutil::CurrentModifiers(false) };
     auto& m = (*layouts_)[hoverMon_];
@@ -255,8 +285,11 @@ void COverlayWnd::DrawEditExtras(Graphics& g) {
         const wt::Rect& wa = (*layouts_)[0].workArea;
         Font font(&ff, 15, FontStyleRegular, UnitPixel);
         SolidBrush text(theme::Text);
-        g.DrawString(L"EDIT MODE  \x2022  drag lines to resize zones  \x2022  hover a zone + press keys to bind  "
-                     L"\x2022  Del clears  \x2022  click edit again to apply",
+        const wchar_t* hint = pick_
+            ? L"PICK A ZONE  \x2022  click it or press its key  \x2022  Esc / X / the shortcut again cancels"
+            : L"EDIT MODE  \x2022  drag lines to resize zones  \x2022  hover a zone + press keys to bind  "
+              L"\x2022  Del clears  \x2022  click edit again to apply";
+        g.DrawString(hint,
                      -1, &font, PointF(REAL(wa.left - o.left + 20), REAL(wa.bottom - o.top - 34)), &text);
     }
 
@@ -346,6 +379,14 @@ void COverlayWnd::Render() {
                     g.FillRectangle(&zoneFill, zr);
                     g.DrawRectangle(&zonePen, zr);
                 }
+            } else if (pick_) {
+                if (hoverMon_ == mi && hoverZone_ >= 0) {
+                    SolidBrush zoneFill(theme::ZoneHighlight);
+                    Pen zonePen(theme::Accent, 2.0f);
+                    RectF zr = Local(m.ZoneRect(m.zones[hoverZone_]), o);
+                    g.FillRectangle(&zoneFill, zr);
+                    g.DrawRectangle(&zonePen, zr);
+                }
             } else {
                 if (snap_.monitor == mi && snap_.kind == wt::SnapKind::FillZone) {
                     SolidBrush zoneFill(theme::ZoneHighlight);
@@ -361,7 +402,8 @@ void COverlayWnd::Render() {
             }
 
             for (int zi = 0; zi < (int)m.zones.size(); ++zi) {
-                bool active = !edit_ && snap_.kind == wt::SnapKind::FillZone && snap_.monitor == mi && snap_.zone == zi;
+                bool active = pick_ ? (hoverMon_ == mi && hoverZone_ == zi)
+                                    : !edit_ && snap_.kind == wt::SnapKind::FillZone && snap_.monitor == mi && snap_.zone == zi;
                 bool hover = edit_ && !dragging_ && hoverMon_ == mi && hoverZone_ == zi;
                 DrawZoneIcon(g, m, m.zones[zi], active, hover);
             }
@@ -372,7 +414,19 @@ void COverlayWnd::Render() {
             ghost.SetDashStyle(DashStyleDash);
             g.DrawRectangle(&ghost, Local(snap_.target, o));
         }
-        if (edit_) DrawEditExtras(g);
+        if (edit_ || pick_) DrawEditExtras(g);
     }
     EndFrame();
+}
+
+void COverlayWnd::PickKey(UINT vk) {
+    if (IsModifierKey(vk)) return;
+    if (vk == VK_ESCAPE) { if (notify_) notify_->PostMessage(WM_OVERLAY_CLOSE); return; }
+    if (vk == VK_RETURN || vk == VK_SPACE) { if (hoverZone_ >= 0) Pick(hoverMon_, hoverZone_); return; }
+    // A zone's own hotkey picks it (on the monitor under the cursor).
+    wt::Hotkey hk{ int(vk), winutil::CurrentModifiers(false) };
+    int mon = hoverMon_ >= 0 ? hoverMon_ : 0;
+    const auto& zones = (*layouts_)[mon].zones;
+    for (int zi = 0; zi < (int)zones.size(); ++zi)
+        if (zones[zi].hotkey == hk) { Pick(mon, zi); return; }
 }

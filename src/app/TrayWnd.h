@@ -2,6 +2,7 @@
 #pragma once
 #include "OverlayWnd.h"
 #include "TrayMenuWnd.h"
+#include "KeyCaptureWnd.h"
 
 class CTrayWnd : public CFrameWnd {
 public:
@@ -14,7 +15,9 @@ protected:
     afx_msg void OnTimer(UINT_PTR id);
     afx_msg LRESULT OnTrayIcon(WPARAM, LPARAM);
     afx_msg LRESULT OnMenuCommand(WPARAM, LPARAM);
-    afx_msg LRESULT OnEditClose(WPARAM, LPARAM);
+    afx_msg LRESULT OnOverlayClose(WPARAM, LPARAM);
+    afx_msg LRESULT OnPick(WPARAM, LPARAM);
+    afx_msg LRESULT OnKeyCaptured(WPARAM, LPARAM);
     afx_msg void OnHotKey(UINT id, UINT mods, UINT vk);
     afx_msg void OnDisplayChange(UINT bpp, int cx, int cy);
     afx_msg void OnSettingChange(UINT flags, LPCTSTR section);
@@ -37,6 +40,12 @@ private:
     // edit mode
     void StartEdit();
     void EndEdit(bool apply);
+
+    // zone picker (summoned by shortcut, no drag needed)
+    void TogglePicker();
+    void ClosePicker();
+    bool RegisterPicker();
+    void Notify(const wchar_t* text);
 
     // layouts & hotkeys
     void RebuildLayouts();
@@ -62,4 +71,8 @@ private:
     int forcedMon_ = -1, forcedZone_ = -1;     // zone picked by hotkey during the drag
 
     std::vector<wt::Hotkey> globalHotkeys_;    // index = RegisterHotKey id
+
+    CKeyCaptureWnd capture_;
+    wt::Hotkey pickerHotkey_;
+    HWND pickTarget_ = nullptr;
 };

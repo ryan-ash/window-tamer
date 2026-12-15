@@ -1,11 +1,13 @@
 // Full virtual-screen overlay.
 //  Drag mode: click-through, shows zones + what the dragged window will snap to.
 //  Edit mode: interactive; drag rulers, hover a zone + press keys to bind a hotkey, X to close.
+//  Pick mode: interactive; click a zone (or press its key) to send the focused window there.
 #pragma once
 #include "LayeredWnd.h"
 #include "../core/SnapEngine.h"
 
-#define WM_OVERLAY_EDIT_CLOSE (WM_APP + 10)   // X button clicked in edit mode (discard)
+#define WM_OVERLAY_CLOSE (WM_APP + 10)   // X / Esc in edit or pick mode (discard)
+#define WM_OVERLAY_PICK  (WM_APP + 11)   // pick mode: wParam = monitor, lParam = zone
 
 class COverlayWnd : public CLayeredWnd {
 public:
@@ -21,6 +23,11 @@ public:
     void HideEdit();
     bool IsEditing() const { return edit_; }
 
+    // Pick mode
+    void ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius);
+    void HidePick();
+    bool IsPicking() const { return pick_; }
+
 protected:
     afx_msg void OnMouseMove(UINT flags, CPoint pt);
     afx_msg void OnLButtonDown(UINT flags, CPoint pt);
@@ -34,7 +41,9 @@ protected:
 private:
     struct RulerHit { int monitor = -1; bool vertical = false; double value = 0; };
 
-    void Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius, bool edit);
+    void Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius, bool edit, bool pick);
+    void Pick(int mon, int zone);
+    void PickKey(UINT vk);
     void Render();
     void DrawZoneIcon(Gdiplus::Graphics& g, const wt::MonitorLayout& m, const wt::Zone& z, bool active, bool hover);
     void DrawEditExtras(Gdiplus::Graphics& g);
@@ -51,6 +60,7 @@ private:
     wt::SnapResult snap_;
 
     bool edit_ = false;
+    bool pick_ = false;
     int hoverMon_ = -1, hoverZone_ = -1;
     RulerHit hoverRuler_, dragRuler_;
     bool dragging_ = false;

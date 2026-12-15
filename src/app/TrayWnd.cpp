@@ -6,6 +6,7 @@
 namespace {
 constexpr UINT_PTR kDragTimer = 1;
 constexpr UINT kDragTimerMs = 15;
+constexpr int kPickerHotkeyId = 0xB000;   // zone hotkeys use 0..n
 const UINT WM_TASKBARCREATED = ::RegisterWindowMessageW(L"TaskbarCreated");
 
 bool IsModifierVk(DWORD vk) {
@@ -29,7 +30,9 @@ BEGIN_MESSAGE_MAP(CTrayWnd, CFrameWnd)
     ON_WM_SETTINGCHANGE()
     ON_MESSAGE(WM_TRAYICON, &CTrayWnd::OnTrayIcon)
     ON_MESSAGE(WM_TRAYMENU_COMMAND, &CTrayWnd::OnMenuCommand)
-    ON_MESSAGE(WM_OVERLAY_EDIT_CLOSE, &CTrayWnd::OnEditClose)
+    ON_MESSAGE(WM_OVERLAY_CLOSE, &CTrayWnd::OnOverlayClose)
+    ON_MESSAGE(WM_OVERLAY_PICK, &CTrayWnd::OnPick)
+    ON_MESSAGE(WM_KEYCAPTURE_DONE, &CTrayWnd::OnKeyCaptured)
     ON_REGISTERED_MESSAGE(WM_TASKBARCREATED, &CTrayWnd::OnTaskbarCreated)
 END_MESSAGE_MAP()
 
@@ -47,9 +50,12 @@ int CTrayWnd::OnCreate(LPCREATESTRUCT cs) {
     savedText_ = winutil::LoadLayoutText();
     overlay_.Create(this);
     menu_.Create(this);
+    capture_.Create(this);
+    pickerHotkey_ = winutil::LoadPickerHotkey();
     RebuildLayouts();
     RegisterHotkeys();
     AddTrayIcon();
+    if (!RegisterPicker()) Notify(L"The zone picker shortcut is taken by another app. Change it in Settings.");
 
     // Out-of-context hook: no DLL injection; callbacks come through our message loop.
     hook_ = ::SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND, nullptr, WinEventProc,
@@ -61,8 +67,10 @@ void CTrayWnd::OnDestroy() {
     if (hook_) ::UnhookWinEvent(hook_);
     if (kbHook_) ::UnhookWindowsHookEx(kbHook_);
     UnregisterHotkeys();
+    ::UnregisterHotKey(m_hWnd, kPickerHotkeyId);
     NOTIFYICONDATAW nid{ sizeof nid, m_hWnd, 1 };
     ::Shell_NotifyIconW(NIM_DELETE, &nid);
+    if (capture_.m_hWnd) capture_.DestroyWindow();
     if (overlay_.m_hWnd) overlay_.DestroyWindow();
     if (menu_.m_hWnd) menu_.DestroyWindow();
     if (icon_) ::DestroyIcon(icon_);
@@ -109,6 +117,8 @@ void CTrayWnd::ShowSettingsMenu() {
     menu.CreatePopupMenu();
     menu.AppendMenuW(MF_STRING | (enabled_ ? MF_CHECKED : 0), ID_TRAY_ENABLED, L"Snapping enabled");
     menu.AppendMenuW(MF_STRING | (winutil::IsStartupEnabled() ? MF_CHECKED : 0), ID_TRAY_STARTUP, L"Start with Windows");
+    std::wstring picker = L"Zone picker shortcut: " + winutil::FormatHotkey(pickerHotkey_) + L"\x2026";
+    menu.AppendMenuW(MF_STRING, ID_TRAY_PICKER, picker.c_str());
 
     CPoint pt;
     ::GetCursorPos(&pt);
@@ -121,6 +131,9 @@ void CTrayWnd::ShowSettingsMenu() {
         if (enabled_) RegisterHotkeys(); else UnregisterHotkeys();
     } else if (cmd == ID_TRAY_STARTUP) {
         winutil::SetStartupEnabled(!winutil::IsStartupEnabled());
+    } else if (cmd == ID_TRAY_PICKER) {
+        ::UnregisterHotKey(m_hWnd, kPickerHotkeyId);   // so pressing the old one gets recorded
+        capture_.Ask(L"Zone picker shortcut", pickerHotkey_);
     }
 }
 
@@ -153,9 +166,65 @@ void CTrayWnd::EndEdit(bool apply) {
     if (enabled_) RegisterHotkeys();
 }
 
-LRESULT CTrayWnd::OnEditClose(WPARAM, LPARAM) {   // X in the corner: discard changes
-    EndEdit(false);
+LRESULT CTrayWnd::OnOverlayClose(WPARAM, LPARAM) {   // X / Esc: discard edits or cancel the picker
+    if (overlay_.IsPicking()) ClosePicker();
+    else EndEdit(false);
     return 0;
+}
+
+// ---------- zone picker ----------
+
+bool CTrayWnd::RegisterPicker() {
+    ::UnregisterHotKey(m_hWnd, kPickerHotkeyId);
+    return ::RegisterHotKey(m_hWnd, kPickerHotkeyId, UINT(pickerHotkey_.mods) | MOD_NOREPEAT, UINT(pickerHotkey_.vk)) != FALSE;
+}
+
+void CTrayWnd::TogglePicker() {
+    if (overlay_.IsPicking()) { ClosePicker(); return; }   // shortcut again = cancel
+    if (editing_ || dragged_) return;
+    HWND fg = ::GetForegroundWindow();
+    if (!winutil::IsSnappable(fg)) { ::MessageBeep(MB_ICONWARNING); return; }
+    pickTarget_ = fg;
+    RebuildLayouts();
+    overlay_.ShowPick(layouts_, engine_->Settings().iconRadiusPx);
+}
+
+void CTrayWnd::ClosePicker() {
+    overlay_.HidePick();
+    if (pickTarget_ && ::IsWindow(pickTarget_)) ::SetForegroundWindow(pickTarget_);
+    pickTarget_ = nullptr;
+}
+
+LRESULT CTrayWnd::OnPick(WPARAM mon, LPARAM zone) {
+    HWND target = pickTarget_;
+    ClosePicker();
+    if (target && ::IsWindow(target) && int(mon) < (int)layouts_.size() &&
+        int(zone) < (int)layouts_[mon].zones.size())
+        winutil::MoveVisibleFrameTo(target, layouts_[mon].ZoneRect(layouts_[mon].zones[zone]));
+    return 0;
+}
+
+LRESULT CTrayWnd::OnKeyCaptured(WPARAM vk, LPARAM mods) {
+    wt::Hotkey old = pickerHotkey_;
+    if (vk) pickerHotkey_ = { int(vk), int(mods) };
+    if (RegisterPicker()) {
+        if (vk) winutil::SavePickerHotkey(pickerHotkey_);
+    } else {
+        Notify((winutil::FormatHotkey(pickerHotkey_) + L" is taken by another app, keeping " +
+                winutil::FormatHotkey(old) + L".").c_str());
+        pickerHotkey_ = old;
+        RegisterPicker();
+    }
+    return 0;
+}
+
+void CTrayWnd::Notify(const wchar_t* text) {
+    NOTIFYICONDATAW nid{ sizeof nid, m_hWnd, 1 };
+    nid.uFlags = NIF_INFO;
+    wcscpy_s(nid.szInfoTitle, L"WindowTamer");
+    wcsncpy_s(nid.szInfo, text, _TRUNCATE);
+    nid.dwInfoFlags = NIIF_WARNING;
+    ::Shell_NotifyIconW(NIM_MODIFY, &nid);
 }
 
 // ---------- layouts & hotkeys ----------
@@ -195,6 +264,7 @@ void CTrayWnd::UnregisterHotkeys() {
 }
 
 void CTrayWnd::OnHotKey(UINT id, UINT, UINT) {
+    if (id == kPickerHotkeyId) { TogglePicker(); return; }
     if (id >= globalHotkeys_.size()) return;
     HWND fg = ::GetForegroundWindow();
     if (!enabled_ || !winutil::IsSnappable(fg)) return;
@@ -241,7 +311,7 @@ bool CTrayWnd::OnDragKey(const wt::Hotkey& hk) {
 }
 
 void CTrayWnd::OnMoveSizeStart(HWND hwnd) {
-    if (!enabled_ || editing_ || !winutil::IsSnappable(hwnd)) return;
+    if (!enabled_ || editing_ || overlay_.IsPicking() || !winutil::IsSnappable(hwnd)) return;
     RebuildLayouts();
     dragged_ = hwnd;
     dragStart_ = winutil::VisibleFrame(hwnd);

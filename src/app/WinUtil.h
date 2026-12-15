@@ -35,6 +35,10 @@ void SetStartupEnabled(bool on);
 // Ask Windows to draw our popup menus dark (uxtheme, undocumented but stable since 1903).
 void EnableDarkMenus();
 
+// Zone-picker shortcut, HKCU\Software\WindowTamer (default Ctrl+Win+X).
+wt::Hotkey LoadPickerHotkey();
+void SavePickerHotkey(const wt::Hotkey& hk);
+
 // %APPDATA%\WindowTamer\layout.txt
 std::wstring LoadLayoutText();
 void SaveLayoutText(const std::wstring& text);

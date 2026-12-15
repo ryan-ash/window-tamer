@@ -160,4 +160,18 @@ void EnableDarkMenus() {
     }
 }
 
+static const wchar_t* kAppKey = L"Software\\WindowTamer";
+
+wt::Hotkey LoadPickerHotkey() {
+    DWORD v = 0, size = sizeof v;
+    if (::RegGetValueW(HKEY_CURRENT_USER, kAppKey, L"PickerHotkey", RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS && (v & 0xFFFF))
+        return { int(v & 0xFFFF), int(v >> 16) };
+    return { 'X', wt::ModCtrl | wt::ModWin };
+}
+
+void SavePickerHotkey(const wt::Hotkey& hk) {
+    DWORD v = (DWORD(hk.mods) << 16) | DWORD(hk.vk);
+    ::RegSetKeyValueW(HKEY_CURRENT_USER, kAppKey, L"PickerHotkey", REG_DWORD, &v, sizeof v);
+}
+
 } // namespace winutil
