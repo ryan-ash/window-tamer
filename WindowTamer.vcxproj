@@ -42,7 +42,8 @@
       <SubSystem>Windows</SubSystem>
       <AdditionalDependencies>dwmapi.lib;gdiplus.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
-    <Manifest><AdditionalManifestFiles>src\app\app.manifest</AdditionalManifestFiles></Manifest>
+    <!-- DPI awareness comes from app.manifest (PerMonitorV2); VS's own setting would duplicate it -->
+    <Manifest><EnableDpiAwareness>false</EnableDpiAwareness><AdditionalManifestFiles>src\app\app.manifest</AdditionalManifestFiles></Manifest>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
     <ClCompile>
