@@ -30,19 +30,45 @@ void MoveVisibleFrameTo(HWND hwnd, const wt::Rect& frame) {
                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
 
-void ApplyZone(HWND hwnd, const wt::MonitorLayout& m, const wt::Zone& z) {
+void ApplyZone(HWND hwnd, const wt::MonitorLayout& m, const wt::Zone& z, const wt::Rect* restoreFrame) {
     if (!z.maximize) { MoveVisibleFrameTo(hwnd, m.ZoneRect(z)); return; }
-    // Maximize on the zone's monitor: restore + move there first so Windows maximizes on the right screen.
-    HMONITOR target = ::MonitorFromPoint({ m.workArea.CenterX(), m.workArea.CenterY() }, MONITOR_DEFAULTTONEAREST);
-    if (::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) != target || !::IsZoomed(hwnd)) {
-        if (::IsZoomed(hwnd)) ::ShowWindow(hwnd, SW_RESTORE);
-        wt::Rect wa = m.workArea;
-        MoveVisibleFrameTo(hwnd, { wa.left + wa.Width() / 8, wa.top + wa.Height() / 8,
-                                   wa.right - wa.Width() / 8, wa.bottom - wa.Height() / 8 });
-    }
-    ::ShowWindow(hwnd, SW_MAXIMIZE);
-}
 
+    HMONITOR target = ::MonitorFromPoint({ m.workArea.CenterX(), m.workArea.CenterY() }, MONITOR_DEFAULTTONEAREST);
+    HMONITOR current = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+
+    // Already maximized here: the fullscreen zone toggles back to the normal size/position.
+    if (::IsZoomed(hwnd) && current == target && !restoreFrame) { ::ShowWindow(hwnd, SW_RESTORE); return; }
+
+    // Maximize via the window placement, so "restore" later goes back to where the window was
+    // (rcNormalPosition) instead of wherever we had to move it.
+    WINDOWPLACEMENT wp{ sizeof wp };
+    ::GetWindowPlacement(hwnd, &wp);
+    CRect normal(wp.rcNormalPosition);
+
+    if (restoreFrame && !::IsZoomed(hwnd)) {
+        // Dropped mid-drag: restore should go back to where the drag started, not the drop point.
+        // rcNormalPosition is in workspace coords, so work out the offset from the current rects.
+        RECT win{};
+        ::GetWindowRect(hwnd, &win);
+        wt::Rect vis = VisibleFrame(hwnd);
+        const int dx = normal.left - win.left, dy = normal.top - win.top;
+        normal.SetRect(restoreFrame->left - (vis.left - win.left) + dx,
+                       restoreFrame->top - (vis.top - win.top) + dy,
+                       restoreFrame->right + (win.right - vis.right) + dx,
+                       restoreFrame->bottom + (win.bottom - vis.bottom) + dy);
+    } else if (current != target) {
+        // Moving to another monitor: carry the normal rect over so restore stays on that monitor.
+        MONITORINFO from{ sizeof from }, to{ sizeof to };
+        ::GetMonitorInfoW(current, &from);
+        ::GetMonitorInfoW(target, &to);
+        normal.OffsetRect(to.rcWork.left - from.rcWork.left, to.rcWork.top - from.rcWork.top);
+    }
+
+    wp.rcNormalPosition = normal;
+    wp.showCmd = SW_SHOWMAXIMIZED;
+    wp.flags = 0;
+    ::SetWindowPlacement(hwnd, &wp);
+}
 bool IsSnappable(HWND hwnd) {
     if (!hwnd || !::IsWindowVisible(hwnd)) return false;
     if (::GetAncestor(hwnd, GA_ROOT) != hwnd) return false;

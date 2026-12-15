@@ -16,7 +16,9 @@ wt::Rect VisibleFrame(HWND hwnd);
 void MoveVisibleFrameTo(HWND hwnd, const wt::Rect& frame);
 
 // Put a window into a zone: resize to it, or maximize on that monitor for a fullscreen zone.
-void ApplyZone(HWND hwnd, const wt::MonitorLayout& m, const wt::Zone& z);
+// Fullscreen on an already-maximized window restores it instead. estoreFrame (visible frame)
+// = where restore should go back to, e.g. where a drag started.
+void ApplyZone(HWND hwnd, const wt::MonitorLayout& m, const wt::Zone& z, const wt::Rect* restoreFrame = nullptr);
 
 // A top-level window we should touch (visible, not a tool window, not us).
 bool IsSnappable(HWND hwnd);

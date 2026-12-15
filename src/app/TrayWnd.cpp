@@ -383,7 +383,7 @@ void CTrayWnd::OnMoveSizeEnd(HWND hwnd) {
     if (::IsWindow(dragged_) && !(::GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
         wt::SnapResult r = EvaluateNow();
         if (r.kind == wt::SnapKind::FillZone)
-            winutil::ApplyZone(dragged_, layouts_[r.monitor], layouts_[r.monitor].zones[r.zone]);
+            winutil::ApplyZone(dragged_, layouts_[r.monitor], layouts_[r.monitor].zones[r.zone], &dragStart_);
         else if (r.kind == wt::SnapKind::Edges)
             winutil::MoveVisibleFrameTo(dragged_, r.target);
     }
