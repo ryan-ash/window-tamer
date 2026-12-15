@@ -88,7 +88,7 @@ double MonitorLayout::MoveRuler(bool vertical, double from, double to) {
 
 MonitorLayout DefaultLayout(const Rect& workArea, const std::wstring& id) {
     constexpr int NUM1 = 0x61, NUM2 = 0x62, NUM3 = 0x63, NUM4 = 0x64,
-                  NUM6 = 0x66, NUM7 = 0x67, NUM8 = 0x68, NUM9 = 0x69;
+                  NUM5 = 0x65, NUM6 = 0x66, NUM7 = 0x67, NUM8 = 0x68, NUM9 = 0x69;
     MonitorLayout m;
     m.id = id;
     m.workArea = workArea;
@@ -101,6 +101,7 @@ MonitorLayout DefaultLayout(const Rect& workArea, const std::wstring& id) {
         { L"Right half",   {0.5, 0.0, 0.5, 1.0}, {NUM6} },
         { L"Top half",     {0.0, 0.0, 1.0, 0.5}, {NUM8} },
         { L"Bottom half",  {0.0, 0.5, 1.0, 0.5}, {NUM2} },
+        { L"Fullscreen",   {0.0, 0.0, 1.0, 1.0}, {NUM5}, true },
     };
     return m;
 }
@@ -112,7 +113,7 @@ std::wstring Serialize(const std::vector<MonitorLayout>& layouts) {
         o << L"[monitor " << m.id << L"]\n";
         for (auto& z : m.zones)
             o << L"zone " << z.bounds.x << L' ' << z.bounds.y << L' ' << z.bounds.w << L' ' << z.bounds.h
-              << L' ' << z.hotkey.mods << L' ' << z.hotkey.vk << L' ' << z.name << L'\n';
+              << L' ' << z.hotkey.mods << L' ' << z.hotkey.vk << (z.maximize ? L" max " : L" ") << z.name << L'\n';
         o << L'\n';
     }
     return o.str();
@@ -133,12 +134,19 @@ void ApplySaved(std::vector<MonitorLayout>& layouts, const std::wstring& text) {
             ls >> z.bounds.x >> z.bounds.y >> z.bounds.w >> z.bounds.h >> z.hotkey.mods >> z.hotkey.vk;
             if (!ls) continue;
             std::getline(ls >> std::ws, z.name);
+            if (z.name.rfind(L"max ", 0) == 0) { z.maximize = true; z.name.erase(0, 4); }
             cur->push_back(z);
         }
     }
     for (auto& m : layouts) {
         auto it = saved.find(m.id);
-        if (it != saved.end() && !it->second.empty()) m.zones = it->second;
+        if (it == saved.end() || it->second.empty()) continue;
+        bool hadFullscreen = false;
+        for (auto& z : it->second) hadFullscreen |= z.maximize;
+        std::vector<Zone> zones = it->second;
+        if (!hadFullscreen)   // files saved before the fullscreen zone existed
+            for (auto& z : m.zones) if (z.maximize) zones.push_back(z);
+        m.zones = zones;
     }
 }
 

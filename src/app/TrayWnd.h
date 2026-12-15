@@ -31,6 +31,7 @@ private:
     void OnMoveSizeStart(HWND hwnd);
     void OnMoveSizeEnd(HWND hwnd);
     bool OnDragKey(const wt::Hotkey& hk);
+    bool OnPickKey(const wt::Hotkey& hk);
     wt::SnapResult EvaluateNow() const;
 
     // tray
@@ -54,6 +55,8 @@ private:
 
     static CTrayWnd* self_;
     HWINEVENTHOOK hook_ = nullptr;
+    HWINEVENTHOOK fgHook_ = nullptr;
+    HWND lastActive_ = nullptr;                // last snappable foreground window (for the tray picker button)
     HHOOK kbHook_ = nullptr;
     HICON icon_ = nullptr;
     bool enabled_ = true;

@@ -1,4 +1,4 @@
-// Tiny popup shown on tray click: a row of diamond buttons (Settings, Edit mode, Exit).
+// Tiny popup shown on tray click: diamond buttons in a zig-zag (Zone picker, Settings, Edit, Exit).
 #pragma once
 #include "LayeredWnd.h"
 
@@ -6,12 +6,13 @@
 
 class CTrayMenuWnd : public CLayeredWnd {
 public:
-    enum Button { Settings, Edit, Exit, Count };
+    enum Button { Picker, Settings, Edit, Exit, Count };
 
     bool Create(CWnd* notify);
     void ShowNear(CPoint anchor);    // anchor = cursor pos at the tray click
     void Close();
     void SetEditActive(bool on);     // Edit button lit + menu pinned while editing
+    void SetPickerShortcut(const std::wstring& text) { pickerShortcut_ = text; }
 
 protected:
     afx_msg void OnMouseMove(UINT flags, CPoint pt);
@@ -29,4 +30,5 @@ private:
     int hot_ = -1;
     bool editActive_ = false;
     bool tracking_ = false;
+    std::wstring pickerShortcut_;
 };

@@ -5,12 +5,18 @@
 using namespace Gdiplus;
 
 namespace {
-constexpr int kR = 24;          // diamond "radius"
-constexpr int kStep = 60;       // distance between diamond centers
-constexpr int kPad = 12;
-constexpr int kW = kPad * 2 + kR * 2 + kStep * 2;
-constexpr int kH = kPad * 2 + kR * 2 + 22;   // + room for the caption
-const wchar_t* kCaptions[] = { L"Settings", L"Edit zones", L"Exit" };
+// Diamonds tile in a zig-zag: even buttons on the top row, odd ones on the bottom row,
+// each nested into the gap of its neighbours. Captions go above the top row / below the bottom row.
+constexpr int kR = 24;              // diamond "radius"
+constexpr int kGap = 4;             // space between neighbouring diamonds
+constexpr int kStepX = kR + kGap;   // horizontal distance between centers
+constexpr int kStepY = kR + kGap;   // vertical offset of the bottom row
+constexpr int kCaptionH = 22;
+constexpr int kPadX = 56;           // room for captions wider than a diamond
+constexpr int kPadY = 6;
+constexpr int kW = kPadX * 2 + kR * 2 + kStepX * 3;
+constexpr int kH = kPadY * 2 + kCaptionH * 2 + kR * 2 + kStepY;
+const wchar_t* kCaptions[] = { L"Zone picker", L"Settings", L"Edit zones", L"Exit" };
 }
 
 BEGIN_MESSAGE_MAP(CTrayMenuWnd, CLayeredWnd)
@@ -26,7 +32,7 @@ bool CTrayMenuWnd::Create(CWnd* notify) {
 }
 
 PointF CTrayMenuWnd::Center(int b) const {
-    return PointF(REAL(kPad + kR + b * kStep), REAL(kPad + kR));
+    return PointF(REAL(kPadX + kR + b * kStepX), REAL(kPadY + kCaptionH + kR + (b % 2) * kStepY));
 }
 
 int CTrayMenuWnd::HitTest(CPoint p) const {
@@ -78,7 +84,7 @@ void CTrayMenuWnd::OnMouseLeave() {
 void CTrayMenuWnd::OnLButtonUp(UINT, CPoint pt) {
     int b = HitTest(pt);
     if (b < 0) return;
-    if (!(b == Edit || editActive_)) Close();   // the menu stays while editing
+    if (b == Picker || !(b == Edit || editActive_)) Close();   // the menu stays while editing
     notify_->PostMessage(WM_TRAYMENU_COMMAND, b);
 }
 
@@ -105,6 +111,16 @@ static void DrawPencil(Graphics& g, PointF c, const Color& col) {
     SolidBrush tip(col);
     PointF t[3] = { {c.X - 5.5f, c.Y + 0.5f}, {c.X - 0.5f, c.Y + 5.5f}, {c.X - 9, c.Y + 9} };
     g.FillPolygon(&tip, t, 3);
+}
+
+static void DrawPickerGlyph(Graphics& g, PointF c, const Color& col) {   // tiny monitor split in 4
+    Pen pen(col, 1.8f);
+    RectF r(c.X - 10, c.Y - 7.5f, 20, 15);
+    g.DrawRectangle(&pen, r);
+    g.DrawLine(&pen, c.X, r.Y, c.X, r.GetBottom());
+    g.DrawLine(&pen, r.X, c.Y, r.GetRight(), c.Y);
+    SolidBrush fill(col);
+    g.FillRectangle(&fill, r.X, r.Y, 10.0f, 7.5f);
 }
 
 static void DrawCross(Graphics& g, PointF c, const Color& col) {
@@ -134,25 +150,36 @@ void CTrayMenuWnd::Render() {
         g.DrawPolygon(&border, d, 4);
 
         const Color& glyph = lit ? theme::Background : hot ? theme::Accent : theme::MenuGlyph;
-        if (b == Settings) DrawGear(g, c, glyph);
+        if (b == Picker) DrawPickerGlyph(g, c, glyph);
+        else if (b == Settings) DrawGear(g, c, glyph);
         else if (b == Edit) DrawPencil(g, c, glyph);
         else DrawCross(g, c, glyph);
     }
 
-    // Caption for the hovered button (or "editing" hint).
-    const wchar_t* caption = hot_ >= 0 ? (hot_ == Edit && editActive_ ? L"Apply & close" : kCaptions[hot_])
-                           : editActive_ ? L"Editing\x2026" : nullptr;
-    if (caption) {
+    // Caption for the hovered button: above it on the top row, below it on the bottom row.
+    // While editing, the Edit button always shows its caption.
+    int cap = hot_ >= 0 ? hot_ : editActive_ ? Edit : -1;
+    if (cap >= 0) {
+        std::wstring caption = cap == Edit && editActive_ ? (hot_ == Edit ? L"Apply & close" : L"Editing\x2026")
+                             : cap == Picker && !pickerShortcut_.empty() ? std::wstring(kCaptions[cap]) + L"  (" + pickerShortcut_ + L")"
+                             : kCaptions[cap];
         FontFamily ff(L"Segoe UI");
         Font font(&ff, 12, FontStyleRegular, UnitPixel);
         StringFormat fmt;
         fmt.SetAlignment(StringAlignmentCenter);
-        RectF box(0, REAL(kPad + kR * 2 + 4), REAL(kW), 18);
-        SolidBrush bg(theme::LabelBg), text(theme::Text);
+        PointF c = Center(cap);
+        REAL y = cap % 2 == 0 ? c.Y - kR - kCaptionH + 2 : c.Y + kR + 4;
+        RectF box(0, y, REAL(kW), REAL(kCaptionH - 4));
         RectF m;
-        g.MeasureString(caption, -1, &font, box, &fmt, &m);
+        g.MeasureString(caption.c_str(), -1, &font, box, &fmt, &m);
+        // centre on the button, but keep inside the window
+        REAL shift = c.X - (m.X + m.Width / 2);
+        shift = (std::max)(-m.X + 4, (std::min)(shift, REAL(kW) - m.GetRight() - 4));
+        m.Offset(shift, 0);
+        box.Offset(shift, 0);
+        SolidBrush bg(theme::LabelBg), text(theme::Text);
         g.FillRectangle(&bg, m.X - 6, m.Y - 1, m.Width + 12, m.Height + 2);
-        g.DrawString(caption, -1, &font, box, &fmt, &text);
+        g.DrawString(caption.c_str(), -1, &font, box, &fmt, &text);
     }
     EndFrame();
 }

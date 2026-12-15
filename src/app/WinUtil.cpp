@@ -30,6 +30,19 @@ void MoveVisibleFrameTo(HWND hwnd, const wt::Rect& frame) {
                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
 
+void ApplyZone(HWND hwnd, const wt::MonitorLayout& m, const wt::Zone& z) {
+    if (!z.maximize) { MoveVisibleFrameTo(hwnd, m.ZoneRect(z)); return; }
+    // Maximize on the zone's monitor: restore + move there first so Windows maximizes on the right screen.
+    HMONITOR target = ::MonitorFromPoint({ m.workArea.CenterX(), m.workArea.CenterY() }, MONITOR_DEFAULTTONEAREST);
+    if (::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) != target || !::IsZoomed(hwnd)) {
+        if (::IsZoomed(hwnd)) ::ShowWindow(hwnd, SW_RESTORE);
+        wt::Rect wa = m.workArea;
+        MoveVisibleFrameTo(hwnd, { wa.left + wa.Width() / 8, wa.top + wa.Height() / 8,
+                                   wa.right - wa.Width() / 8, wa.bottom - wa.Height() / 8 });
+    }
+    ::ShowWindow(hwnd, SW_MAXIMIZE);
+}
+
 bool IsSnappable(HWND hwnd) {
     if (!hwnd || !::IsWindowVisible(hwnd)) return false;
     if (::GetAncestor(hwnd, GA_ROOT) != hwnd) return false;

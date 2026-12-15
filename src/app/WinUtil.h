@@ -15,6 +15,9 @@ wt::Rect VisibleFrame(HWND hwnd);
 // Place a window so that its *visible* frame equals `frame`.
 void MoveVisibleFrameTo(HWND hwnd, const wt::Rect& frame);
 
+// Put a window into a zone: resize to it, or maximize on that monitor for a fullscreen zone.
+void ApplyZone(HWND hwnd, const wt::MonitorLayout& m, const wt::Zone& z);
+
 // A top-level window we should touch (visible, not a tool window, not us).
 bool IsSnappable(HWND hwnd);
 

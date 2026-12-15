@@ -34,6 +34,7 @@ struct Zone {
     std::wstring name;   // "Top-left", "Left half", ...
     NRect bounds;
     Hotkey hotkey;
+    bool maximize = false;   // applying it maximizes the window instead of resizing it
 };
 
 // Zones for one monitor.
@@ -55,13 +56,13 @@ struct MonitorLayout {
     std::vector<int> ZonesOnRuler(bool vertical, double value) const;
 };
 
-// Default: 4 quarters + left/right halves + top/bottom halves. Hotkeys are the numpad digits
-// that look like the zone (7 9 1 3 = quarters, 4 6 8 2 = halves).
+// Default: 4 quarters + left/right halves + top/bottom halves + fullscreen. Hotkeys are the numpad
+// digits that look like the zone (7 9 1 3 = quarters, 4 6 8 2 = halves, 5 = fullscreen).
 MonitorLayout DefaultLayout(const Rect& workArea, const std::wstring& id = L"");
 
 // Text format, one block per monitor:
 //   [monitor \\.\DISPLAY1]
-//   zone <x> <y> <w> <h> <mods> <vk> <name>
+//   zone <x> <y> <w> <h> <mods> <vk> [max] <name>
 std::wstring Serialize(const std::vector<MonitorLayout>& layouts);
 // Replaces zones of monitors whose id appears in `text`. Unknown monitors keep their defaults.
 void ApplySaved(std::vector<MonitorLayout>& layouts, const std::wstring& text);

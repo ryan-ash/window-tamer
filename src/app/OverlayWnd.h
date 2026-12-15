@@ -28,6 +28,9 @@ public:
     void ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window);
     void HidePick();
     bool IsPicking() const { return pick_; }
+    // Zone currently highlighted under the cursor (-1 if none).
+    int HoverMonitor() const { return hoverMon_; }
+    int HoverZone() const { return hoverZone_; }
 
 protected:
     afx_msg void OnMouseMove(UINT flags, CPoint pt);

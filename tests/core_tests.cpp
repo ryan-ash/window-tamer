@@ -11,7 +11,8 @@ int main() {
     std::vector<MonitorLayout> mons = { DefaultLayout({0, 0, 1920, 1040}), DefaultLayout({1920, 0, 3840, 1040}) };
     SnapEngine e(mons);
 
-    CHECK(mons[0].zones.size() == 8);
+    CHECK(mons[0].zones.size() == 9);
+    CHECK(mons[0].zones[8].maximize);
     CHECK(mons[0].VerticalLines() == (std::vector<int>{0, 960, 1920}));
     CHECK(e.MonitorAt(2500, 10) == 1);
 
@@ -73,6 +74,12 @@ int main() {
     CHECK(loaded[0].zones[0].name == L"Top-left");
     CHECK(std::abs(loaded[0].zones[0].bounds.w - 0.05) < 1e-9);
     CHECK(loaded[1].zones[0].bounds.w == 0.5);   // unknown monitor keeps defaults
+    CHECK(loaded[0].zones.back().maximize && loaded[0].zones.back().name == L"Fullscreen");
+
+    // Old files without the fullscreen zone get it added.
+    std::vector<MonitorLayout> old = {DefaultLayout({0, 0, 1000, 1000}, L"A")};
+    ApplySaved(old, L"[monitor A]\nzone 0 0 0.5 1 0 100 Left half\n");
+    CHECK(old[0].zones.size() == 2 && old[0].zones[1].maximize);
 
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures;

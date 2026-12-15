@@ -55,16 +55,21 @@ int CTrayWnd::OnCreate(LPCREATESTRUCT cs) {
     RebuildLayouts();
     RegisterHotkeys();
     AddTrayIcon();
+    menu_.SetPickerShortcut(winutil::FormatHotkey(pickerHotkey_));
     if (!RegisterPicker()) Notify(L"The zone picker shortcut is taken by another app. Change it in Settings.");
 
     // Out-of-context hook: no DLL injection; callbacks come through our message loop.
     hook_ = ::SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND, nullptr, WinEventProc,
                               0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    fgHook_ = ::SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, WinEventProc,
+                                0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    if (HWND fg = ::GetForegroundWindow(); winutil::IsSnappable(fg)) lastActive_ = fg;
     return 0;
 }
 
 void CTrayWnd::OnDestroy() {
     if (hook_) ::UnhookWinEvent(hook_);
+    if (fgHook_) ::UnhookWinEvent(fgHook_);
     if (kbHook_) ::UnhookWindowsHookEx(kbHook_);
     UnregisterHotkeys();
     ::UnregisterHotKey(m_hWnd, kPickerHotkeyId);
@@ -104,6 +109,7 @@ LRESULT CTrayWnd::OnTrayIcon(WPARAM, LPARAM lp) {
 
 LRESULT CTrayWnd::OnMenuCommand(WPARAM button, LPARAM) {
     switch (button) {
+    case CTrayMenuWnd::Picker:   TogglePicker(); break;
     case CTrayMenuWnd::Settings: ShowSettingsMenu(); break;
     case CTrayMenuWnd::Edit:     if (editing_) EndEdit(true); else StartEdit(); break;
     case CTrayMenuWnd::Exit:     if (editing_) EndEdit(false); DestroyWindow(); break;
@@ -182,15 +188,19 @@ bool CTrayWnd::RegisterPicker() {
 void CTrayWnd::TogglePicker() {
     if (overlay_.IsPicking()) { ClosePicker(); return; }   // shortcut again = cancel
     if (editing_ || dragged_) return;
+    // From the tray button the foreground is the taskbar, so fall back to the last real window.
     HWND fg = ::GetForegroundWindow();
-    if (!winutil::IsSnappable(fg)) { ::MessageBeep(MB_ICONWARNING); return; }
+    if (!winutil::IsSnappable(fg)) fg = lastActive_;
+    if (!fg || !::IsWindow(fg) || !winutil::IsSnappable(fg)) { ::MessageBeep(MB_ICONWARNING); return; }
     pickTarget_ = fg;
     RebuildLayouts();
     overlay_.ShowPick(layouts_, engine_->Settings().iconRadiusPx, winutil::VisibleFrame(fg));
+    if (!kbHook_) kbHook_ = ::SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, ::GetModuleHandleW(nullptr), 0);
 }
 
 void CTrayWnd::ClosePicker() {
     overlay_.HidePick();
+    if (kbHook_) { ::UnhookWindowsHookEx(kbHook_); kbHook_ = nullptr; }
     if (pickTarget_ && ::IsWindow(pickTarget_)) ::SetForegroundWindow(pickTarget_);
     pickTarget_ = nullptr;
 }
@@ -200,7 +210,7 @@ LRESULT CTrayWnd::OnPick(WPARAM mon, LPARAM zone) {
     ClosePicker();
     if (target && ::IsWindow(target) && int(mon) < (int)layouts_.size() &&
         int(zone) < (int)layouts_[mon].zones.size())
-        winutil::MoveVisibleFrameTo(target, layouts_[mon].ZoneRect(layouts_[mon].zones[zone]));
+        winutil::ApplyZone(target, layouts_[mon], layouts_[mon].zones[zone]);
     return 0;
 }
 
@@ -215,6 +225,7 @@ LRESULT CTrayWnd::OnKeyCaptured(WPARAM vk, LPARAM mods) {
         pickerHotkey_ = old;
         RegisterPicker();
     }
+    menu_.SetPickerShortcut(winutil::FormatHotkey(pickerHotkey_));
     return 0;
 }
 
@@ -273,24 +284,45 @@ void CTrayWnd::OnHotKey(UINT id, UINT, UINT) {
     if (mi < 0) return;
     const auto& m = layouts_[mi];
     for (const auto& z : m.zones)
-        if (z.hotkey == globalHotkeys_[id]) { winutil::MoveVisibleFrameTo(fg, m.ZoneRect(z)); return; }
+        if (z.hotkey == globalHotkeys_[id]) { winutil::ApplyZone(fg, m, z); return; }
 }
 
 // ---------- drag tracking ----------
 
 void CALLBACK CTrayWnd::WinEventProc(HWINEVENTHOOK, DWORD evt, HWND hwnd, LONG idObj, LONG, DWORD, DWORD) {
     if (!self_ || idObj != OBJID_WINDOW) return;
-    if (evt == EVENT_SYSTEM_MOVESIZESTART) self_->OnMoveSizeStart(hwnd);
+    if (evt == EVENT_SYSTEM_FOREGROUND) { if (winutil::IsSnappable(hwnd)) self_->lastActive_ = hwnd; }
+    else if (evt == EVENT_SYSTEM_MOVESIZESTART) self_->OnMoveSizeStart(hwnd);
     else if (evt == EVENT_SYSTEM_MOVESIZEEND) self_->OnMoveSizeEnd(hwnd);
 }
 
 LRESULT CALLBACK CTrayWnd::KeyboardProc(int code, WPARAM wp, LPARAM lp) {
     if (code == HC_ACTION && self_ && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN)) {
         auto* k = reinterpret_cast<KBDLLHOOKSTRUCT*>(lp);
-        if (!IsModifierVk(k->vkCode) && self_->OnDragKey({ int(k->vkCode), winutil::CurrentModifiers() }))
+        wt::Hotkey hk{ int(k->vkCode), winutil::CurrentModifiers() };
+        if (!IsModifierVk(k->vkCode) && (self_->OnDragKey(hk) || self_->OnPickKey(hk)))
             return 1;   // swallow: the dragged app shouldn't see it
     }
     return ::CallNextHookEx(nullptr, code, wp, lp);
+}
+
+// Keys while the picker is open. Handled through the low-level hook so it works even if
+// Windows refuses to give the overlay keyboard focus.
+bool CTrayWnd::OnPickKey(const wt::Hotkey& hk) {
+    if (!overlay_.IsPicking()) return false;
+    if (hk.vk == VK_ESCAPE && hk.mods == 0) { PostMessage(WM_OVERLAY_CLOSE); return true; }
+    if ((hk.vk == VK_RETURN || hk.vk == VK_SPACE) && hk.mods == 0) {
+        if (overlay_.HoverZone() >= 0) PostMessage(WM_OVERLAY_PICK, overlay_.HoverMonitor(), overlay_.HoverZone());
+        return true;
+    }
+    POINT pt;
+    ::GetCursorPos(&pt);
+    int mi = engine_->MonitorAt(pt.x, pt.y);
+    if (mi < 0) return false;
+    const auto& zones = layouts_[mi].zones;
+    for (int zi = 0; zi < (int)zones.size(); ++zi)
+        if (zones[zi].hotkey == hk) { PostMessage(WM_OVERLAY_PICK, mi, zi); return true; }
+    return false;
 }
 
 bool CTrayWnd::OnDragKey(const wt::Hotkey& hk) {
@@ -350,7 +382,10 @@ void CTrayWnd::OnMoveSizeEnd(HWND hwnd) {
     // Esc cancels the drag: Windows puts the window back, so the size/pos equals the start.
     if (::IsWindow(dragged_) && !(::GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
         wt::SnapResult r = EvaluateNow();
-        if (r.kind != wt::SnapKind::None) winutil::MoveVisibleFrameTo(dragged_, r.target);
+        if (r.kind == wt::SnapKind::FillZone)
+            winutil::ApplyZone(dragged_, layouts_[r.monitor], layouts_[r.monitor].zones[r.zone]);
+        else if (r.kind == wt::SnapKind::Edges)
+            winutil::MoveVisibleFrameTo(dragged_, r.target);
     }
     dragged_ = nullptr;
     forcedMon_ = forcedZone_ = -1;
