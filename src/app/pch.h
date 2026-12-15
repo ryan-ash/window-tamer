@@ -1,0 +1,12 @@
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#define VC_EXTRALEAN
+#include <SDKDDKVer.h>
+#include <afxwin.h>
+#include <afxext.h>
+#include <shellapi.h>
+#include <dwmapi.h>
+#include <gdiplus.h>
+#include <memory>
+#include <vector>
+#include <string>
