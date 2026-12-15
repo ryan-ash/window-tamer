@@ -1,4 +1,4 @@
-// Pure C++ (no Win32): zones, guidelines, default layouts.
+// Pure C++ (no Win32): zones, rulers, default layouts, save/load.
 #pragma once
 #include <string>
 #include <vector>
@@ -11,6 +11,7 @@ struct Rect {
     int Height() const { return bottom - top; }
     int CenterX() const { return (left + right) / 2; }
     int CenterY() const { return (top + bottom) / 2; }
+    bool Contains(int x, int y) const { return x >= left && x < right && y >= top && y < bottom; }
     bool operator==(const Rect&) const = default;
 };
 
@@ -19,24 +20,50 @@ struct NRect {
     double x = 0, y = 0, w = 1, h = 1;
 };
 
+// Modifier bits match Win32 MOD_ALT / MOD_CONTROL / MOD_SHIFT / MOD_WIN.
+enum : int { ModAlt = 1, ModCtrl = 2, ModShift = 4, ModWin = 8 };
+
+struct Hotkey {
+    int vk = 0;     // virtual-key code, 0 = none
+    int mods = 0;   // Mod* bits
+    bool Empty() const { return vk == 0; }
+    bool operator==(const Hotkey&) const = default;
+};
+
 struct Zone {
     std::wstring name;   // "Top-left", "Left half", ...
     NRect bounds;
-    int hotkeyVk = 0;    // e.g. VK_NUMPAD7 (0x67); combined with the global modifier
+    Hotkey hotkey;
 };
 
 // Zones for one monitor.
 struct MonitorLayout {
+    std::wstring id;             // monitor device name, e.g. \\.\DISPLAY1 (used for saving)
     Rect workArea;               // monitor work area in screen px (excludes taskbar)
     std::vector<Zone> zones;
 
     Rect ZoneRect(const Zone& z) const;
     std::vector<int> VerticalLines() const;   // screen x of every zone edge
     std::vector<int> HorizontalLines() const; // screen y of every zone edge
+
+    // Rulers = zone edges strictly inside the monitor (normalized 0..1), the draggable ones.
+    std::vector<double> Rulers(bool vertical) const;
+    // Move every zone edge lying on ruler `from` to `to` (clamped so no zone gets too thin).
+    // Returns the value actually used.
+    double MoveRuler(bool vertical, double from, double to);
+    // Zones that have an edge on the ruler.
+    std::vector<int> ZonesOnRuler(bool vertical, double value) const;
 };
 
-// Default: 4 quarters + left/right halves + top/bottom halves, mapped to the numpad
-// the way they look on it (7 9 1 3 = quarters, 4 6 8 2 = halves).
-MonitorLayout DefaultLayout(const Rect& workArea);
+// Default: 4 quarters + left/right halves + top/bottom halves. Hotkeys are the numpad digits
+// that look like the zone (7 9 1 3 = quarters, 4 6 8 2 = halves).
+MonitorLayout DefaultLayout(const Rect& workArea, const std::wstring& id = L"");
+
+// Text format, one block per monitor:
+//   [monitor \\.\DISPLAY1]
+//   zone <x> <y> <w> <h> <mods> <vk> <name>
+std::wstring Serialize(const std::vector<MonitorLayout>& layouts);
+// Replaces zones of monitors whose id appears in `text`. Unknown monitors keep their defaults.
+void ApplySaved(std::vector<MonitorLayout>& layouts, const std::wstring& text);
 
 } // namespace wt

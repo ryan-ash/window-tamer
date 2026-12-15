@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "WinUtil.h"
+#include <afx.h>
 
 namespace winutil {
 
@@ -40,19 +41,85 @@ bool IsSnappable(HWND hwnd) {
 }
 
 static BOOL CALLBACK EnumMon(HMONITOR mon, HDC, LPRECT, LPARAM lp) {
-    auto* out = reinterpret_cast<std::vector<wt::Rect>*>(lp);
-    MONITORINFO mi{ sizeof mi };
+    auto* out = reinterpret_cast<std::vector<MonitorInfo>*>(lp);
+    MONITORINFOEXW mi{};
+    mi.cbSize = sizeof mi;
     if (::GetMonitorInfoW(mon, &mi)) {
-        if (mi.dwFlags & MONITORINFOF_PRIMARY) out->insert(out->begin(), ToRect(mi.rcWork));
-        else out->push_back(ToRect(mi.rcWork));
+        MonitorInfo info{ mi.szDevice, ToRect(mi.rcWork) };
+        if (mi.dwFlags & MONITORINFOF_PRIMARY) out->insert(out->begin(), info);
+        else out->push_back(info);
     }
     return TRUE;
 }
 
-std::vector<wt::Rect> MonitorWorkAreas() {
-    std::vector<wt::Rect> v;
+std::vector<MonitorInfo> Monitors() {
+    std::vector<MonitorInfo> v;
     ::EnumDisplayMonitors(nullptr, nullptr, EnumMon, reinterpret_cast<LPARAM>(&v));
     return v;
+}
+
+int CurrentModifiers(bool async) {
+    auto down = [async](int vk) { return ((async ? ::GetAsyncKeyState(vk) : ::GetKeyState(vk)) & 0x8000) != 0; };
+    int m = 0;
+    if (down(VK_CONTROL)) m |= wt::ModCtrl;
+    if (down(VK_MENU)) m |= wt::ModAlt;
+    if (down(VK_SHIFT)) m |= wt::ModShift;
+    if (down(VK_LWIN) || down(VK_RWIN)) m |= wt::ModWin;
+    return m;
+}
+
+std::wstring FormatHotkey(const wt::Hotkey& hk) {
+    if (hk.Empty()) return L"";
+    std::wstring s;
+    if (hk.mods & wt::ModCtrl) s += L"Ctrl+";
+    if (hk.mods & wt::ModAlt) s += L"Alt+";
+    if (hk.mods & wt::ModShift) s += L"Shift+";
+    if (hk.mods & wt::ModWin) s += L"Win+";
+
+    const int vk = hk.vk;
+    wchar_t name[64]{};
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) swprintf_s(name, L"Num %d", vk - VK_NUMPAD0);
+    else if (vk >= VK_F1 && vk <= VK_F24)     swprintf_s(name, L"F%d", vk - VK_F1 + 1);
+    else if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) swprintf_s(name, L"%c", vk);
+    else {
+        LONG sc = LONG(::MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)) << 16;
+        switch (vk) {   // keys that need the "extended" bit to get the right name
+        case VK_INSERT: case VK_DELETE: case VK_HOME: case VK_END: case VK_PRIOR: case VK_NEXT:
+        case VK_LEFT: case VK_RIGHT: case VK_UP: case VK_DOWN: case VK_DIVIDE: case VK_NUMLOCK:
+            sc |= 1 << 24;
+        }
+        if (!::GetKeyNameTextW(sc, name, 64)) swprintf_s(name, L"Key %d", vk);
+    }
+    return s + name;
+}
+
+static std::wstring LayoutPath(bool createDir) {
+    wchar_t appdata[MAX_PATH]{};
+    ::GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
+    std::wstring dir = std::wstring(appdata) + L"\\WindowTamer";
+    if (createDir) ::CreateDirectoryW(dir.c_str(), nullptr);
+    return dir + L"\\layout.txt";
+}
+
+std::wstring LoadLayoutText() {
+    CStdioFile f;
+    if (!f.Open(LayoutPath(false).c_str(), CFile::modeRead | CFile::typeBinary)) return L"";
+    ULONGLONG len = f.GetLength();
+    std::string utf8(size_t(len), '\0');
+    f.Read(utf8.data(), UINT(len));
+    int n = ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0);
+    std::wstring text(n, L'\0');
+    ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), text.data(), n);
+    return text;
+}
+
+void SaveLayoutText(const std::wstring& text) {
+    int n = ::WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0, nullptr, nullptr);
+    std::string utf8(n, '\0');
+    ::WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), utf8.data(), n, nullptr, nullptr);
+    CFile f;
+    if (f.Open(LayoutPath(true).c_str(), CFile::modeCreate | CFile::modeWrite | CFile::typeBinary))
+        f.Write(utf8.data(), UINT(utf8.size()));
 }
 
 static std::wstring ExePathQuoted() {

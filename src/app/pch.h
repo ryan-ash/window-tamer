@@ -7,6 +7,9 @@
 #include <shellapi.h>
 #include <dwmapi.h>
 #include <gdiplus.h>
+#include <algorithm>
+#include <climits>
+#include <cmath>
 #include <memory>
 #include <vector>
 #include <string>

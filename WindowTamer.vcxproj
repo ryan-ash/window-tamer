@@ -71,6 +71,8 @@
     <ClCompile Include="src\app\TrayWnd.cpp" />
     <ClCompile Include="src\app\OverlayWnd.cpp" />
     <ClCompile Include="src\app\WinUtil.cpp" />
+    <ClCompile Include="src\app\LayeredWnd.cpp" />
+    <ClCompile Include="src\app\TrayMenuWnd.cpp" />
     <ClCompile Include="src\core\Layout.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="src\core\SnapEngine.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
   </ItemGroup>
@@ -81,6 +83,8 @@
     <ClInclude Include="src\app\TrayWnd.h" />
     <ClInclude Include="src\app\OverlayWnd.h" />
     <ClInclude Include="src\app\WinUtil.h" />
+    <ClInclude Include="src\app\LayeredWnd.h" />
+    <ClInclude Include="src\app\TrayMenuWnd.h" />
     <ClInclude Include="src\core\Layout.h" />
     <ClInclude Include="src\core\SnapEngine.h" />
   </ItemGroup>

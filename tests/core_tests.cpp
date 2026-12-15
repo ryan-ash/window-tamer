@@ -1,5 +1,6 @@
 // Tiny self-contained tests for the pure C++ core. Build: tests\build.cmd
 #include "../src/core/SnapEngine.h"
+#include <cmath>
 #include <cstdio>
 
 using namespace wt;
@@ -48,6 +49,30 @@ int main() {
     // Resize must not fill a zone even with cursor on a rhombus.
     r = e.Evaluate(st, Rect{100, 100, 480, 260}, 480, 260);
     CHECK(r.kind != SnapKind::FillZone);
+
+    // Rulers: one vertical + one horizontal in the middle.
+    MonitorLayout m = DefaultLayout({0, 0, 1000, 1000}, L"\\\\.\\DISPLAY1");
+    CHECK(m.Rulers(true).size() == 1 && m.Rulers(false).size() == 1);
+    CHECK(m.ZonesOnRuler(true, 0.5).size() == 6);   // 4 quarters + left/right halves
+
+    // Move the vertical ruler to 0.3: left zones shrink, right zones grow, top/bottom halves untouched.
+    CHECK(m.MoveRuler(true, 0.5, 0.3) == 0.3);
+    CHECK((m.ZoneRect(m.zones[0]) == Rect{0, 0, 300, 500}));     // top-left
+    CHECK((m.ZoneRect(m.zones[5]) == Rect{300, 0, 1000, 1000})); // right half
+    CHECK((m.ZoneRect(m.zones[6]) == Rect{0, 0, 1000, 500}));    // top half
+    // Clamped: can't squash zones below 5%.
+    CHECK(std::abs(m.MoveRuler(true, 0.3, -1.0) - 0.05) < 1e-9);
+
+    // Save / load roundtrip with a custom hotkey.
+    m.zones[0].hotkey = {0x41, ModCtrl | ModShift};
+    std::vector<MonitorLayout> saved = {m};
+    std::vector<MonitorLayout> loaded = {DefaultLayout({0, 0, 1000, 1000}, L"\\\\.\\DISPLAY1"),
+                                         DefaultLayout({1000, 0, 2000, 1000}, L"\\\\.\\DISPLAY2")};
+    ApplySaved(loaded, Serialize(saved));
+    CHECK(loaded[0].zones[0].hotkey == (Hotkey{0x41, ModCtrl | ModShift}));
+    CHECK(loaded[0].zones[0].name == L"Top-left");
+    CHECK(std::abs(loaded[0].zones[0].bounds.w - 0.05) < 1e-9);
+    CHECK(loaded[1].zones[0].bounds.w == 0.5);   // unknown monitor keeps defaults
 
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures;

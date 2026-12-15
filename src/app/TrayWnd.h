@@ -1,6 +1,7 @@
-// Hidden main window: tray icon + menu, move/size hook, drag tracking, hotkeys.
+// Hidden main window: tray icon, diamond menu, move/size hook, drag tracking, hotkeys, edit mode.
 #pragma once
 #include "OverlayWnd.h"
+#include "TrayMenuWnd.h"
 
 class CTrayWnd : public CFrameWnd {
 public:
@@ -12,6 +13,8 @@ protected:
     afx_msg void OnDestroy();
     afx_msg void OnTimer(UINT_PTR id);
     afx_msg LRESULT OnTrayIcon(WPARAM, LPARAM);
+    afx_msg LRESULT OnMenuCommand(WPARAM, LPARAM);
+    afx_msg LRESULT OnEditClose(WPARAM, LPARAM);
     afx_msg void OnHotKey(UINT id, UINT mods, UINT vk);
     afx_msg void OnDisplayChange(UINT bpp, int cx, int cy);
     afx_msg void OnSettingChange(UINT flags, LPCTSTR section);
@@ -19,27 +22,44 @@ protected:
     DECLARE_MESSAGE_MAP()
 
 private:
+    // window drag tracking
     static void CALLBACK WinEventProc(HWINEVENTHOOK, DWORD evt, HWND hwnd, LONG idObj, LONG idChild, DWORD, DWORD);
+    static LRESULT CALLBACK KeyboardProc(int code, WPARAM wp, LPARAM lp);   // zone hotkeys mid-drag
     void OnMoveSizeStart(HWND hwnd);
     void OnMoveSizeEnd(HWND hwnd);
+    bool OnDragKey(const wt::Hotkey& hk);
     wt::SnapResult EvaluateNow() const;
 
+    // tray
     void AddTrayIcon();
-    void ShowTrayMenu();
+    void ShowSettingsMenu();
+
+    // edit mode
+    void StartEdit();
+    void EndEdit(bool apply);
+
+    // layouts & hotkeys
     void RebuildLayouts();
     void RegisterHotkeys();
     void UnregisterHotkeys();
 
     static CTrayWnd* self_;
     HWINEVENTHOOK hook_ = nullptr;
+    HHOOK kbHook_ = nullptr;
     HICON icon_ = nullptr;
     bool enabled_ = true;
 
+    std::wstring savedText_;                   // layout.txt contents
     std::vector<wt::MonitorLayout> layouts_;
+    std::vector<wt::MonitorLayout> editLayouts_;
     std::unique_ptr<wt::SnapEngine> engine_;
     COverlayWnd overlay_;
+    CTrayMenuWnd menu_;
+    bool editing_ = false;
 
     HWND dragged_ = nullptr;
     wt::Rect dragStart_;
-    std::vector<int> hotkeys_;
+    int forcedMon_ = -1, forcedZone_ = -1;     // zone picked by hotkey during the drag
+
+    std::vector<wt::Hotkey> globalHotkeys_;    // index = RegisterHotKey id
 };

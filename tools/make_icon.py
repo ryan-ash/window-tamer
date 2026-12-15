@@ -1,21 +1,46 @@
-﻿"""Generates res/WindowTamer.ico: black square split into 4 by white lines.
+﻿"""Generates res/WindowTamer.ico: dark glossy square split into 4 by light lines, with 1px strokes.
 Run: python tools/make_icon.py   (only needed if you change the design)"""
 import struct, pathlib
 
+def lerp(a, b, t):
+    return tuple(int(round(x + (y - x) * t)) for x, y in zip(a, b))
+
+def pixel(x, y, n):
+    """RGBA for pixel (x, y), y = 0 at the top."""
+    t = y / (n - 1)
+    line = max(1, round(n / 14))            # divider thickness
+    mid = n / 2
+    on_v = abs(x + 0.5 - mid) <= line / 2
+    on_h = abs(y + 0.5 - mid) <= line / 2
+    near_v = abs(x + 0.5 - mid) <= line / 2 + 1
+    near_h = abs(y + 0.5 - mid) <= line / 2 + 1
+
+    if x == 0 or y == 0 or x == n - 1 or y == n - 1:          # 1px dark outer stroke
+        return (10, 10, 12, 255)
+    if (x == 1 or y == 1 or x == n - 2) and n >= 20:           # 1px inner highlight (top + sides)
+        return lerp((120, 120, 128), (60, 60, 66), t) + (255,)
+    if on_v or on_h:                                           # light dividers, soft gradient
+        return lerp((205, 205, 212), (150, 150, 158), t) + (255,)
+    if (near_v or near_h) and n >= 24:                         # 1px dark stroke around dividers
+        return (14, 14, 16, 255)
+
+    base = lerp((62, 62, 70), (20, 20, 24), t)                 # body gradient
+    gloss_edge = 0.42 * n + 0.08 * n * ((x - n / 2) / (n / 2)) ** 2   # curved gloss boundary
+    if y < gloss_edge:                                         # gloss on the upper part
+        g = 0.16 * (1 - y / gloss_edge)
+        base = lerp(base, (255, 255, 255), g)
+    return base + (255,)
+
 def image(n):
-    line = max(1, n // 16)             # white line thickness
-    border = max(1, n // 32)           # thin white outline
-    mid = n // 2
     rows = []
-    for y in range(n - 1, -1, -1):     # BMP rows go bottom-up
-        row = b""
+    for y in range(n - 1, -1, -1):                             # BMP rows go bottom-up
+        row = bytearray()
         for x in range(n):
-            white = (abs(x - mid + 0.5) < line / 2 + 0.5 or abs(y - mid + 0.5) < line / 2 + 0.5
-                     or x < border or y < border or x >= n - border or y >= n - border)
-            row += bytes((255, 255, 255, 255) if white else (0, 0, 0, 255))   # BGRA
-        rows.append(row)
+            r, g, b, a = pixel(x, y, n)
+            row += bytes((b, g, r, a))                         # BGRA
+        rows.append(bytes(row))
     pixels = b"".join(rows)
-    mask = b"\0" * (((n + 31) // 32) * 4 * n)   # AND mask: all opaque
+    mask = b"\0" * (((n + 31) // 32) * 4 * n)                  # AND mask: all opaque
     header = struct.pack("<IiiHHIIiiII", 40, n, n * 2, 1, 32, 0, len(pixels) + len(mask), 0, 0, 0, 0)
     return header + pixels + mask
 

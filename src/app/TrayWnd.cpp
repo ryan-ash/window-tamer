@@ -6,8 +6,16 @@
 namespace {
 constexpr UINT_PTR kDragTimer = 1;
 constexpr UINT kDragTimerMs = 15;
-constexpr UINT kHotkeyMods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;   // Ctrl+Alt+NumN
 const UINT WM_TASKBARCREATED = ::RegisterWindowMessageW(L"TaskbarCreated");
+
+bool IsModifierVk(DWORD vk) {
+    switch (vk) {
+    case VK_SHIFT: case VK_CONTROL: case VK_MENU: case VK_LWIN: case VK_RWIN:
+    case VK_LSHIFT: case VK_RSHIFT: case VK_LCONTROL: case VK_RCONTROL: case VK_LMENU: case VK_RMENU:
+        return true;
+    }
+    return false;
+}
 }
 
 CTrayWnd* CTrayWnd::self_ = nullptr;
@@ -20,6 +28,8 @@ BEGIN_MESSAGE_MAP(CTrayWnd, CFrameWnd)
     ON_WM_DISPLAYCHANGE()
     ON_WM_SETTINGCHANGE()
     ON_MESSAGE(WM_TRAYICON, &CTrayWnd::OnTrayIcon)
+    ON_MESSAGE(WM_TRAYMENU_COMMAND, &CTrayWnd::OnMenuCommand)
+    ON_MESSAGE(WM_OVERLAY_EDIT_CLOSE, &CTrayWnd::OnEditClose)
     ON_REGISTERED_MESSAGE(WM_TASKBARCREATED, &CTrayWnd::OnTaskbarCreated)
 END_MESSAGE_MAP()
 
@@ -34,7 +44,9 @@ int CTrayWnd::OnCreate(LPCREATESTRUCT cs) {
 
     icon_ = (HICON)::LoadImageW(AfxGetInstanceHandle(), MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
                                 ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), 0);
-    overlay_.Create();
+    savedText_ = winutil::LoadLayoutText();
+    overlay_.Create(this);
+    menu_.Create(this);
     RebuildLayouts();
     RegisterHotkeys();
     AddTrayIcon();
@@ -47,10 +59,12 @@ int CTrayWnd::OnCreate(LPCREATESTRUCT cs) {
 
 void CTrayWnd::OnDestroy() {
     if (hook_) ::UnhookWinEvent(hook_);
+    if (kbHook_) ::UnhookWindowsHookEx(kbHook_);
     UnregisterHotkeys();
     NOTIFYICONDATAW nid{ sizeof nid, m_hWnd, 1 };
     ::Shell_NotifyIconW(NIM_DELETE, &nid);
     if (overlay_.m_hWnd) overlay_.DestroyWindow();
+    if (menu_.m_hWnd) menu_.DestroyWindow();
     if (icon_) ::DestroyIcon(icon_);
     CFrameWnd::OnDestroy();
 }
@@ -72,66 +86,116 @@ LRESULT CTrayWnd::OnTaskbarCreated(WPARAM, LPARAM) {  // Explorer restarted
 }
 
 LRESULT CTrayWnd::OnTrayIcon(WPARAM, LPARAM lp) {
-    if (lp == WM_RBUTTONUP || lp == WM_LBUTTONUP) ShowTrayMenu();
+    if (lp == WM_LBUTTONUP || lp == WM_RBUTTONUP) {
+        CPoint pt;
+        ::GetCursorPos(&pt);
+        menu_.ShowNear(pt);
+    }
     return 0;
 }
 
-void CTrayWnd::ShowTrayMenu() {
+LRESULT CTrayWnd::OnMenuCommand(WPARAM button, LPARAM) {
+    switch (button) {
+    case CTrayMenuWnd::Settings: ShowSettingsMenu(); break;
+    case CTrayMenuWnd::Edit:     if (editing_) EndEdit(true); else StartEdit(); break;
+    case CTrayMenuWnd::Exit:     if (editing_) EndEdit(false); DestroyWindow(); break;
+    }
+    return 0;
+}
+
+void CTrayWnd::ShowSettingsMenu() {
+    // For now "settings" = the two toggles; a proper dialog comes later.
     CMenu menu;
     menu.CreatePopupMenu();
-    menu.AppendMenuW(MF_STRING | (enabled_ ? MF_CHECKED : 0), ID_TRAY_ENABLED, L"Enabled");
+    menu.AppendMenuW(MF_STRING | (enabled_ ? MF_CHECKED : 0), ID_TRAY_ENABLED, L"Snapping enabled");
     menu.AppendMenuW(MF_STRING | (winutil::IsStartupEnabled() ? MF_CHECKED : 0), ID_TRAY_STARTUP, L"Start with Windows");
-    menu.AppendMenuW(MF_SEPARATOR);
-    menu.AppendMenuW(MF_STRING, ID_TRAY_EXIT, L"Exit");
 
     CPoint pt;
     ::GetCursorPos(&pt);
-    SetForegroundWindow();  // so the menu closes when clicking elsewhere
+    SetForegroundWindow();
     UINT cmd = menu.TrackPopupMenu(TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, this);
     PostMessage(WM_NULL);
 
-    switch (cmd) {
-    case ID_TRAY_ENABLED:
+    if (cmd == ID_TRAY_ENABLED) {
         enabled_ = !enabled_;
         if (enabled_) RegisterHotkeys(); else UnregisterHotkeys();
-        break;
-    case ID_TRAY_STARTUP:
+    } else if (cmd == ID_TRAY_STARTUP) {
         winutil::SetStartupEnabled(!winutil::IsStartupEnabled());
-        break;
-    case ID_TRAY_EXIT:
-        DestroyWindow();
-        break;
     }
+}
+
+// ---------- edit mode ----------
+
+void CTrayWnd::StartEdit() {
+    if (editing_) return;
+    if (dragged_) OnMoveSizeEnd(dragged_);
+    editing_ = true;
+    UnregisterHotkeys();          // so pressing a bound combo records it instead of firing
+    RebuildLayouts();
+    editLayouts_ = layouts_;
+    menu_.SetEditActive(true);    // menu stays open (pinned) while editing
+    overlay_.ShowEdit(editLayouts_, engine_->Settings().iconRadiusPx);
+    menu_.FadeIn();               // keep the menu above the overlay
+}
+
+void CTrayWnd::EndEdit(bool apply) {
+    if (!editing_) return;
+    editing_ = false;
+    if (apply) {
+        layouts_ = editLayouts_;
+        engine_ = std::make_unique<wt::SnapEngine>(layouts_);
+        savedText_ = wt::Serialize(layouts_);
+        winutil::SaveLayoutText(savedText_);
+    }
+    overlay_.HideEdit();
+    menu_.SetEditActive(false);
+    menu_.Close();
+    if (enabled_) RegisterHotkeys();
+}
+
+LRESULT CTrayWnd::OnEditClose(WPARAM, LPARAM) {   // X in the corner: discard changes
+    EndEdit(false);
+    return 0;
 }
 
 // ---------- layouts & hotkeys ----------
 
 void CTrayWnd::RebuildLayouts() {
+    if (editing_ && !layouts_.empty()) return;   // don't pull the rug from under the editor
     layouts_.clear();
-    for (const auto& wa : winutil::MonitorWorkAreas()) layouts_.push_back(wt::DefaultLayout(wa));
+    for (const auto& mon : winutil::Monitors()) layouts_.push_back(wt::DefaultLayout(mon.workArea, mon.id));
+    wt::ApplySaved(layouts_, savedText_);
     engine_ = std::make_unique<wt::SnapEngine>(layouts_);
 }
 
-void CTrayWnd::OnDisplayChange(UINT, int, int) { RebuildLayouts(); }
+void CTrayWnd::OnDisplayChange(UINT, int, int) { RebuildLayouts(); RegisterHotkeys(); }
 
 void CTrayWnd::OnSettingChange(UINT flags, LPCTSTR) {
     if (flags == SPI_SETWORKAREA) RebuildLayouts();  // taskbar moved/resized
 }
 
+// Combos with a modifier (Ctrl/Alt/Win) work any time on the focused window.
+// Plain keys (e.g. Num 7) only work while dragging, so they don't break typing.
 void CTrayWnd::RegisterHotkeys() {
     UnregisterHotkeys();
-    if (layouts_.empty()) return;
-    for (const auto& z : layouts_[0].zones)
-        if (z.hotkeyVk && ::RegisterHotKey(m_hWnd, z.hotkeyVk, kHotkeyMods, z.hotkeyVk))
-            hotkeys_.push_back(z.hotkeyVk);
+    if (!enabled_ || editing_) return;
+    for (const auto& m : layouts_)
+        for (const auto& z : m.zones) {
+            const wt::Hotkey& hk = z.hotkey;
+            if (hk.Empty() || !(hk.mods & (wt::ModCtrl | wt::ModAlt | wt::ModWin))) continue;
+            if (std::find(globalHotkeys_.begin(), globalHotkeys_.end(), hk) != globalHotkeys_.end()) continue;
+            if (::RegisterHotKey(m_hWnd, int(globalHotkeys_.size()), UINT(hk.mods) | MOD_NOREPEAT, UINT(hk.vk)))
+                globalHotkeys_.push_back(hk);
+        }
 }
 
 void CTrayWnd::UnregisterHotkeys() {
-    for (int id : hotkeys_) ::UnregisterHotKey(m_hWnd, id);
-    hotkeys_.clear();
+    for (int id = 0; id < (int)globalHotkeys_.size(); ++id) ::UnregisterHotKey(m_hWnd, id);
+    globalHotkeys_.clear();
 }
 
 void CTrayWnd::OnHotKey(UINT id, UINT, UINT) {
+    if (id >= globalHotkeys_.size()) return;
     HWND fg = ::GetForegroundWindow();
     if (!enabled_ || !winutil::IsSnappable(fg)) return;
     wt::Rect f = winutil::VisibleFrame(fg);
@@ -139,7 +203,7 @@ void CTrayWnd::OnHotKey(UINT id, UINT, UINT) {
     if (mi < 0) return;
     const auto& m = layouts_[mi];
     for (const auto& z : m.zones)
-        if (z.hotkeyVk == (int)id) { winutil::MoveVisibleFrameTo(fg, m.ZoneRect(z)); return; }
+        if (z.hotkey == globalHotkeys_[id]) { winutil::MoveVisibleFrameTo(fg, m.ZoneRect(z)); return; }
 }
 
 // ---------- drag tracking ----------
@@ -150,16 +214,52 @@ void CALLBACK CTrayWnd::WinEventProc(HWINEVENTHOOK, DWORD evt, HWND hwnd, LONG i
     else if (evt == EVENT_SYSTEM_MOVESIZEEND) self_->OnMoveSizeEnd(hwnd);
 }
 
+LRESULT CALLBACK CTrayWnd::KeyboardProc(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && self_ && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN)) {
+        auto* k = reinterpret_cast<KBDLLHOOKSTRUCT*>(lp);
+        if (!IsModifierVk(k->vkCode) && self_->OnDragKey({ int(k->vkCode), winutil::CurrentModifiers() }))
+            return 1;   // swallow: the dragged app shouldn't see it
+    }
+    return ::CallNextHookEx(nullptr, code, wp, lp);
+}
+
+bool CTrayWnd::OnDragKey(const wt::Hotkey& hk) {
+    if (!dragged_) return false;
+    POINT pt;
+    ::GetCursorPos(&pt);
+    int mi = engine_->MonitorAt(pt.x, pt.y);
+    if (mi < 0) return false;
+    const auto& zones = layouts_[mi].zones;
+    for (int zi = 0; zi < (int)zones.size(); ++zi)
+        if (zones[zi].hotkey == hk) {
+            forcedMon_ = mi;
+            forcedZone_ = zi;
+            overlay_.UpdateDrag(EvaluateNow());
+            return true;
+        }
+    return false;
+}
+
 void CTrayWnd::OnMoveSizeStart(HWND hwnd) {
-    if (!enabled_ || !winutil::IsSnappable(hwnd)) return;
+    if (!enabled_ || editing_ || !winutil::IsSnappable(hwnd)) return;
     RebuildLayouts();
     dragged_ = hwnd;
     dragStart_ = winutil::VisibleFrame(hwnd);
-    overlay_.Show(layouts_, *engine_);
+    forcedMon_ = forcedZone_ = -1;
+    overlay_.ShowDrag(layouts_, engine_->Settings().iconRadiusPx);
+    kbHook_ = ::SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, ::GetModuleHandleW(nullptr), 0);
     SetTimer(kDragTimer, kDragTimerMs, nullptr);
 }
 
 wt::SnapResult CTrayWnd::EvaluateNow() const {
+    if (forcedZone_ >= 0) {   // a zone hotkey was pressed during this drag: it wins
+        wt::SnapResult r;
+        r.kind = wt::SnapKind::FillZone;
+        r.monitor = forcedMon_;
+        r.zone = forcedZone_;
+        r.target = layouts_[forcedMon_].ZoneRect(layouts_[forcedMon_].zones[forcedZone_]);
+        return r;
+    }
     POINT pt;
     ::GetCursorPos(&pt);
     return engine_->Evaluate(dragStart_, winutil::VisibleFrame(dragged_), pt.x, pt.y);
@@ -168,13 +268,14 @@ wt::SnapResult CTrayWnd::EvaluateNow() const {
 void CTrayWnd::OnTimer(UINT_PTR id) {
     if (id != kDragTimer) { CFrameWnd::OnTimer(id); return; }
     if (!dragged_ || !::IsWindow(dragged_)) { OnMoveSizeEnd(dragged_); return; }
-    overlay_.Update(EvaluateNow());
+    overlay_.UpdateDrag(EvaluateNow());
 }
 
 void CTrayWnd::OnMoveSizeEnd(HWND hwnd) {
     if (!dragged_ || hwnd != dragged_) return;
     KillTimer(kDragTimer);
-    overlay_.Hide();
+    if (kbHook_) { ::UnhookWindowsHookEx(kbHook_); kbHook_ = nullptr; }
+    overlay_.HideDrag();
 
     // Esc cancels the drag: Windows puts the window back, so the size/pos equals the start.
     if (::IsWindow(dragged_) && !(::GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
@@ -182,4 +283,5 @@ void CTrayWnd::OnMoveSizeEnd(HWND hwnd) {
         if (r.kind != wt::SnapKind::None) winutil::MoveVisibleFrameTo(dragged_, r.target);
     }
     dragged_ = nullptr;
+    forcedMon_ = forcedZone_ = -1;
 }

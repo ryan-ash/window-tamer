@@ -1,23 +1,66 @@
 #include "pch.h"
 #include "OverlayWnd.h"
 #include "Theme.h"
+#include "WinUtil.h"
+#include <map>
 
 using namespace Gdiplus;
 
-bool COverlayWnd::Create() {
-    CString cls = AfxRegisterWndClass(0, ::LoadCursor(nullptr, IDC_ARROW));
-    return CreateEx(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                    cls, L"WindowTamerOverlay", WS_POPUP, 0, 0, 1, 1, nullptr, 0) != FALSE;
+namespace {
+constexpr int kRulerGrab = 8;          // px either side of a ruler that grabs it
+constexpr int kCloseSize = 44;
+
+RectF Local(const wt::Rect& r, const CRect& origin) {
+    return RectF(REAL(r.left - origin.left), REAL(r.top - origin.top), REAL(r.Width()), REAL(r.Height()));
 }
 
-void COverlayWnd::Show(const std::vector<wt::MonitorLayout>& layouts, const wt::SnapEngine& engine) {
-    layouts_ = &layouts;
-    engine_ = &engine;
+bool IsModifierKey(UINT vk) {
+    switch (vk) {
+    case VK_SHIFT: case VK_CONTROL: case VK_MENU: case VK_LWIN: case VK_RWIN:
+    case VK_LSHIFT: case VK_RSHIFT: case VK_LCONTROL: case VK_RCONTROL: case VK_LMENU: case VK_RMENU:
+        return true;
+    }
+    return false;
+}
+}
+
+BEGIN_MESSAGE_MAP(COverlayWnd, CLayeredWnd)
+    ON_WM_MOUSEMOVE()
+    ON_WM_LBUTTONDOWN()
+    ON_WM_LBUTTONUP()
+    ON_WM_KEYDOWN()
+    ON_WM_SYSKEYDOWN()
+    ON_WM_SETCURSOR()
+    ON_WM_MOUSEACTIVATE()
+END_MESSAGE_MAP()
+
+bool COverlayWnd::Create(CWnd* notify) {
+    notify_ = notify;
+    return CreateLayered(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
+}
+
+void COverlayWnd::Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius, bool edit) {
+    layouts_ = layouts;
+    iconRadius_ = iconRadius;
     snap_ = {};
-    virt_ = CRect(CPoint(::GetSystemMetrics(SM_XVIRTUALSCREEN), ::GetSystemMetrics(SM_YVIRTUALSCREEN)),
-                  CSize(::GetSystemMetrics(SM_CXVIRTUALSCREEN), ::GetSystemMetrics(SM_CYVIRTUALSCREEN)));
+    edit_ = edit;
+    hoverMon_ = hoverZone_ = -1;
+    hoverRuler_ = dragRuler_ = {};
+    dragging_ = hoverClose_ = false;
+
+    // Drag mode lets every click through; edit mode takes mouse + keyboard.
+    if (edit) ModifyStyleEx(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, 0);
+    else      ModifyStyleEx(0, WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
+
     Render();
-    ShowWindow(SW_SHOWNOACTIVATE);
+    FadeIn();
+}
+
+// ---------- drag mode ----------
+
+void COverlayWnd::ShowDrag(const std::vector<wt::MonitorLayout>& layouts, int iconRadius) {
+    // Drag mode never modifies the layouts.
+    Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false);
 }
 
 static bool Same(const wt::SnapResult& a, const wt::SnapResult& b) {
@@ -25,29 +68,157 @@ static bool Same(const wt::SnapResult& a, const wt::SnapResult& b) {
            a.lineX == b.lineX && a.lineY == b.lineY && a.target == b.target;
 }
 
-void COverlayWnd::Update(const wt::SnapResult& snap) {
-    if (Same(snap, snap_)) return;
+void COverlayWnd::UpdateDrag(const wt::SnapResult& snap) {
+    if (edit_ || Same(snap, snap_)) return;
     snap_ = snap;
     Render();
 }
 
-void COverlayWnd::Hide() {
-    ShowWindow(SW_HIDE);
-    layouts_ = nullptr;
+void COverlayWnd::HideDrag() { if (!edit_) FadeOut(); }
+
+// ---------- edit mode ----------
+
+void COverlayWnd::ShowEdit(std::vector<wt::MonitorLayout>& layouts, int iconRadius) {
+    Begin(&layouts, iconRadius, true);
+    SetForegroundWindow();
+    SetFocus();
 }
 
-static RectF Local(const wt::Rect& r, const CRect& virt) {
-    return RectF(REAL(r.left - virt.left), REAL(r.top - virt.top), REAL(r.Width()), REAL(r.Height()));
+void COverlayWnd::HideEdit() {
+    if (dragging_) ReleaseCapture();
+    edit_ = false;
+    dragging_ = false;
+    FadeOut();
 }
 
-void COverlayWnd::DrawRhombus(Graphics& g, const wt::MonitorLayout& m, const wt::Zone& z, bool active) {
+CRect COverlayWnd::CloseButtonRect() const {
+    if (!layouts_ || layouts_->empty()) return {};
+    const wt::Rect& wa = (*layouts_)[0].workArea;   // primary monitor, top-right corner
+    return CRect(wa.right - kCloseSize - 16, wa.top + 16, wa.right - 16, wa.top + 16 + kCloseSize);
+}
+
+COverlayWnd::RulerHit COverlayWnd::HitRuler(CPoint p) const {
+    RulerHit best;
+    int bestD = kRulerGrab + 1;
+    for (int mi = 0; mi < (int)layouts_->size(); ++mi) {
+        const auto& m = (*layouts_)[mi];
+        if (!m.workArea.Contains(p.x, p.y)) continue;
+        for (double v : m.Rulers(true)) {
+            int d = std::abs(p.x - (m.workArea.left + (int)std::lround(v * m.workArea.Width())));
+            if (d < bestD) { bestD = d; best = { mi, true, v }; }
+        }
+        for (double v : m.Rulers(false)) {
+            int d = std::abs(p.y - (m.workArea.top + (int)std::lround(v * m.workArea.Height())));
+            if (d < bestD) { bestD = d; best = { mi, false, v }; }
+        }
+    }
+    return best;
+}
+
+void COverlayWnd::UpdateHover(CPoint p) {
+    // Target zone = the one whose icon is nearest the cursor (zones overlap, icons don't).
+    int mon = -1, zone = -1;
+    long long bestD = LLONG_MAX;
+    for (int mi = 0; mi < (int)layouts_->size(); ++mi) {
+        const auto& m = (*layouts_)[mi];
+        if (!m.workArea.Contains(p.x, p.y)) continue;
+        for (int zi = 0; zi < (int)m.zones.size(); ++zi) {
+            wt::Rect r = m.ZoneRect(m.zones[zi]);
+            long long dx = p.x - r.CenterX(), dy = p.y - r.CenterY(), d = dx * dx + dy * dy;
+            if (d < bestD) { bestD = d; mon = mi; zone = zi; }
+        }
+    }
+    RulerHit ruler = HitRuler(p);
+    bool close = CloseButtonRect().PtInRect(p) != FALSE;
+
+    if (mon != hoverMon_ || zone != hoverZone_ || ruler.monitor != hoverRuler_.monitor ||
+        ruler.vertical != hoverRuler_.vertical || ruler.value != hoverRuler_.value || close != hoverClose_) {
+        hoverMon_ = mon; hoverZone_ = zone; hoverRuler_ = ruler; hoverClose_ = close;
+        Render();
+    }
+}
+
+void COverlayWnd::OnMouseMove(UINT flags, CPoint pt) {
+    if (!edit_) return CLayeredWnd::OnMouseMove(flags, pt);
+    CPoint p = ToScreen(pt);
+    if (dragging_) {
+        auto& m = (*layouts_)[dragRuler_.monitor];
+        double v = dragRuler_.vertical ? double(p.x - m.workArea.left) / m.workArea.Width()
+                                       : double(p.y - m.workArea.top) / m.workArea.Height();
+        double actual = m.MoveRuler(dragRuler_.vertical, dragRuler_.value, v);
+        if (actual != dragRuler_.value) { dragRuler_.value = actual; Render(); }
+        return;
+    }
+    UpdateHover(p);
+}
+
+void COverlayWnd::OnLButtonDown(UINT, CPoint pt) {
+    if (!edit_) return;
+    CPoint p = ToScreen(pt);
+    if (CloseButtonRect().PtInRect(p)) {
+        if (notify_) notify_->PostMessage(WM_OVERLAY_EDIT_CLOSE);
+        return;
+    }
+    RulerHit hit = HitRuler(p);
+    if (hit.monitor >= 0) {
+        dragRuler_ = hit;
+        dragging_ = true;
+        SetCapture();
+        Render();
+    }
+}
+
+void COverlayWnd::OnLButtonUp(UINT, CPoint pt) {
+    if (!dragging_) return;
+    dragging_ = false;
+    ReleaseCapture();
+    hoverRuler_ = {};
+    UpdateHover(ToScreen(pt));
+    Render();
+}
+
+BOOL COverlayWnd::OnSetCursor(CWnd* wnd, UINT hit, UINT msg) {
+    if (edit_) {
+        const RulerHit& r = dragging_ ? dragRuler_ : hoverRuler_;
+        LPCWSTR cur = r.monitor >= 0 && !hoverClose_ ? (r.vertical ? IDC_SIZEWE : IDC_SIZENS)
+                    : hoverClose_ ? IDC_HAND : IDC_ARROW;
+        ::SetCursor(::LoadCursorW(nullptr, cur));
+        return TRUE;
+    }
+    return CLayeredWnd::OnSetCursor(wnd, hit, msg);
+}
+
+int COverlayWnd::OnMouseActivate(CWnd*, UINT, UINT) {
+    return edit_ ? MA_ACTIVATE : MA_NOACTIVATE;
+}
+
+void COverlayWnd::OnKeyDown(UINT vk, UINT, UINT) { RecordKey(vk); }
+void COverlayWnd::OnSysKeyDown(UINT vk, UINT, UINT) { RecordKey(vk); }   // Alt+key, F10
+
+void COverlayWnd::RecordKey(UINT vk) {
+    if (!edit_ || IsModifierKey(vk) || hoverMon_ < 0 || hoverZone_ < 0) return;
+    wt::Hotkey hk{ int(vk), winutil::CurrentModifiers(false) };
+    auto& m = (*layouts_)[hoverMon_];
+    if ((vk == VK_DELETE || vk == VK_BACK) && hk.mods == 0) {
+        hk = {};   // Del / Backspace clears
+    } else {
+        for (auto& z : m.zones) if (z.hotkey == hk) z.hotkey = {};   // one zone per combo per monitor
+    }
+    m.zones[hoverZone_].hotkey = hk;
+    Render();
+}
+
+// ---------- drawing ----------
+
+void COverlayWnd::DrawZoneIcon(Graphics& g, const wt::MonitorLayout& m, const wt::Zone& z, bool active, bool hover) {
+    const CRect& o = frameRect_;
     const wt::Rect zr = m.ZoneRect(z);
-    const REAL cx = REAL(zr.CenterX() - virt_.left), cy = REAL(zr.CenterY() - virt_.top);
-    const REAL R = REAL(engine_->Settings().iconRadiusPx);
+    const REAL cx = REAL(zr.CenterX() - o.left), cy = REAL(zr.CenterY() - o.top);
+    const REAL R = REAL(iconRadius_);
 
     PointF diamond[4] = { {cx, cy - R}, {cx + R, cy}, {cx, cy + R}, {cx - R, cy} };
-    SolidBrush fill(active ? theme::Accent : theme::IconFill);
-    Pen border(active ? theme::Accent : theme::IconBorder, 2.0f);
+    SolidBrush fill(active ? theme::Accent : hover ? theme::IconFillHover : theme::IconFill);
+    Pen border(active || hover ? theme::Accent : theme::IconBorder, 2.0f);
     g.FillPolygon(&fill, diamond, 4);
     g.DrawPolygon(&border, diamond, 4);
 
@@ -60,82 +231,148 @@ void COverlayWnd::DrawRhombus(Graphics& g, const wt::MonitorLayout& m, const wt:
                     REAL(z.bounds.w) * mini.Width, REAL(z.bounds.h) * mini.Height);
     g.DrawRectangle(&miniPen, mini);
 
-    // Key label under the rhombus.
-    if (z.hotkeyVk >= VK_NUMPAD0 && z.hotkeyVk <= VK_NUMPAD9) {
-        wchar_t label[8];
-        swprintf_s(label, L"%d", z.hotkeyVk - VK_NUMPAD0);
+    // Hotkey label to the right of the rhombus.
+    if (!z.hotkey.Empty()) {
+        std::wstring label = winutil::FormatHotkey(z.hotkey);
         FontFamily ff(L"Segoe UI");
         Font font(&ff, 13, FontStyleBold, UnitPixel);
-        SolidBrush text(active ? theme::Accent : theme::Text);
-        StringFormat fmt;
-        fmt.SetAlignment(StringAlignmentCenter);
-        g.DrawString(label, -1, &font, PointF(cx, cy + R + 4), &fmt, &text);
+        RectF box;
+        g.MeasureString(label.c_str(), -1, &font, PointF(0, 0), &box);
+        RectF pill(cx + R + 6, cy - box.Height / 2 - 2, box.Width + 8, box.Height + 4);
+        SolidBrush pillBg(theme::LabelBg);
+        g.FillRectangle(&pillBg, pill);
+        SolidBrush text(active || hover ? theme::Accent : theme::Text);
+        g.DrawString(label.c_str(), -1, &font, PointF(pill.X + 4, pill.Y + 2), &text);
+    }
+}
+
+void COverlayWnd::DrawEditExtras(Graphics& g) {
+    const CRect& o = frameRect_;
+    FontFamily ff(L"Segoe UI");
+
+    // Hint in the bottom-left of the primary monitor.
+    {
+        const wt::Rect& wa = (*layouts_)[0].workArea;
+        Font font(&ff, 15, FontStyleRegular, UnitPixel);
+        SolidBrush text(theme::Text);
+        g.DrawString(L"EDIT MODE  \x2022  drag lines to resize zones  \x2022  hover a zone + press keys to bind  "
+                     L"\x2022  Del clears  \x2022  click edit again to apply",
+                     -1, &font, PointF(REAL(wa.left - o.left + 20), REAL(wa.bottom - o.top - 34)), &text);
+    }
+
+    // Close button: half-transparent X.
+    {
+        CRect c = CloseButtonRect();
+        c.OffsetRect(-o.TopLeft());
+        SolidBrush bg(hoverClose_ ? theme::CloseBgHover : theme::CloseBg);
+        g.FillEllipse(&bg, REAL(c.left), REAL(c.top), REAL(c.Width()), REAL(c.Height()));
+        Pen x(hoverClose_ ? theme::Text : theme::CloseX, 3.0f);
+        const REAL k = REAL(c.Width()) * 0.3f;
+        g.DrawLine(&x, c.left + k, c.top + k, c.right - k, c.bottom - k);
+        g.DrawLine(&x, c.right - k, c.top + k, c.left + k, c.bottom - k);
+    }
+
+    // While dragging a ruler: size of every zone touching it, stacked per corner.
+    if (dragging_) {
+        const auto& m = (*layouts_)[dragRuler_.monitor];
+        Font font(&ff, 14, FontStyleBold, UnitPixel);
+        SolidBrush text(theme::Accent), bg(theme::LabelBg);
+        std::map<std::pair<int, int>, int> stack;
+        for (int zi : m.ZonesOnRuler(dragRuler_.vertical, dragRuler_.value)) {
+            const auto& z = m.zones[zi];
+            wt::Rect r = m.ZoneRect(z);
+            wchar_t buf[128];
+            swprintf_s(buf, L"%s  %d \x00D7 %d", z.name.c_str(), r.Width(), r.Height());
+            int n = stack[{ r.left, r.top }]++;
+            PointF at(REAL(r.left - o.left + 10), REAL(r.top - o.top + 10 + n * 24));
+            RectF box;
+            g.MeasureString(buf, -1, &font, at, &box);
+            g.FillRectangle(&bg, box.X - 4, box.Y - 2, box.Width + 8, box.Height + 4);
+            g.DrawString(buf, -1, &font, at, &text);
+        }
     }
 }
 
 void COverlayWnd::Render() {
-    if (!layouts_ || virt_.IsRectEmpty()) return;
-    const int W = virt_.Width(), H = virt_.Height();
-
-    BITMAPINFO bi{};
-    bi.bmiHeader = { sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB };
-    void* bits = nullptr;
-    HDC screen = ::GetDC(nullptr);
-    HDC mem = ::CreateCompatibleDC(screen);
-    HBITMAP dib = ::CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    HGDIOBJ old = ::SelectObject(mem, dib);
+    if (!layouts_) return;
+    CRect virt(CPoint(::GetSystemMetrics(SM_XVIRTUALSCREEN), ::GetSystemMetrics(SM_YVIRTUALSCREEN)),
+               CSize(::GetSystemMetrics(SM_CXVIRTUALSCREEN), ::GetSystemMetrics(SM_CYVIRTUALSCREEN)));
+    HDC dc = BeginFrame(virt);
     {
-        Graphics g(mem);
+        Graphics g(dc);
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        g.Clear(Color(0, 0, 0, 0));
+        const CRect& o = frameRect_;
 
         SolidBrush dim(theme::Dim);
         Pen guide(theme::Guide, 1.0f);
         Pen hot(theme::Accent, 3.0f);
+        Pen rulerPen(theme::Ruler, 2.0f);
 
         for (int mi = 0; mi < (int)layouts_->size(); ++mi) {
             const auto& m = (*layouts_)[mi];
-            RectF area = Local(m.workArea, virt_);
+            RectF area = Local(m.workArea, o);
             g.FillRectangle(&dim, area);
 
             for (int x : m.VerticalLines())
-                g.DrawLine(&guide, REAL(x - virt_.left), area.Y, REAL(x - virt_.left), area.GetBottom());
+                g.DrawLine(&guide, REAL(x - o.left), area.Y, REAL(x - o.left), area.GetBottom());
             for (int y : m.HorizontalLines())
-                g.DrawLine(&guide, area.X, REAL(y - virt_.top), area.GetRight(), REAL(y - virt_.top));
+                g.DrawLine(&guide, area.X, REAL(y - o.top), area.GetRight(), REAL(y - o.top));
 
-            if (snap_.monitor == mi && snap_.kind == wt::SnapKind::FillZone) {
-                SolidBrush zoneFill(theme::ZoneHighlight);
-                Pen zonePen(theme::Accent, 2.0f);
-                RectF zr = Local(m.ZoneRect(m.zones[snap_.zone]), virt_);
-                g.FillRectangle(&zoneFill, zr);
-                g.DrawRectangle(&zonePen, zr);
+            if (edit_) {
+                // Rulers: thicker, with a grab handle in the middle; hovered/dragged one in accent.
+                auto drawRuler = [&](bool vertical, double v) {
+                    const RulerHit& act = dragging_ ? dragRuler_ : hoverRuler_;
+                    bool on = act.monitor == mi && act.vertical == vertical && std::abs(act.value - v) < 1e-9;
+                    Pen& pen = on ? hot : rulerPen;
+                    SolidBrush handle(on ? theme::Accent : theme::Ruler);
+                    if (vertical) {
+                        REAL x = REAL(m.workArea.left - o.left + v * m.workArea.Width());
+                        g.DrawLine(&pen, x, area.Y, x, area.GetBottom());
+                        g.FillRectangle(&handle, x - 4, area.Y + area.Height / 2 - 20, 8.0f, 40.0f);
+                    } else {
+                        REAL y = REAL(m.workArea.top - o.top + v * m.workArea.Height());
+                        g.DrawLine(&pen, area.X, y, area.GetRight(), y);
+                        g.FillRectangle(&handle, area.X + area.Width / 2 - 20, y - 4, 40.0f, 8.0f);
+                    }
+                };
+                for (double v : m.Rulers(true)) drawRuler(true, v);
+                for (double v : m.Rulers(false)) drawRuler(false, v);
+
+                if (hoverMon_ == mi && hoverZone_ >= 0 && !dragging_) {
+                    SolidBrush zoneFill(theme::ZoneHover);
+                    Pen zonePen(theme::Accent, 1.0f);
+                    RectF zr = Local(m.ZoneRect(m.zones[hoverZone_]), o);
+                    g.FillRectangle(&zoneFill, zr);
+                    g.DrawRectangle(&zonePen, zr);
+                }
+            } else {
+                if (snap_.monitor == mi && snap_.kind == wt::SnapKind::FillZone) {
+                    SolidBrush zoneFill(theme::ZoneHighlight);
+                    Pen zonePen(theme::Accent, 2.0f);
+                    RectF zr = Local(m.ZoneRect(m.zones[snap_.zone]), o);
+                    g.FillRectangle(&zoneFill, zr);
+                    g.DrawRectangle(&zonePen, zr);
+                }
+                if (snap_.monitor == mi && snap_.lineX)
+                    g.DrawLine(&hot, REAL(*snap_.lineX - o.left), area.Y, REAL(*snap_.lineX - o.left), area.GetBottom());
+                if (snap_.monitor == mi && snap_.lineY)
+                    g.DrawLine(&hot, area.X, REAL(*snap_.lineY - o.top), area.GetRight(), REAL(*snap_.lineY - o.top));
             }
-            if (snap_.monitor == mi && snap_.lineX)
-                g.DrawLine(&hot, REAL(*snap_.lineX - virt_.left), area.Y, REAL(*snap_.lineX - virt_.left), area.GetBottom());
-            if (snap_.monitor == mi && snap_.lineY)
-                g.DrawLine(&hot, area.X, REAL(*snap_.lineY - virt_.top), area.GetRight(), REAL(*snap_.lineY - virt_.top));
 
-            for (int zi = 0; zi < (int)m.zones.size(); ++zi)
-                DrawRhombus(g, m, m.zones[zi],
-                            snap_.kind == wt::SnapKind::FillZone && snap_.monitor == mi && snap_.zone == zi);
+            for (int zi = 0; zi < (int)m.zones.size(); ++zi) {
+                bool active = !edit_ && snap_.kind == wt::SnapKind::FillZone && snap_.monitor == mi && snap_.zone == zi;
+                bool hover = edit_ && !dragging_ && hoverMon_ == mi && hoverZone_ == zi;
+                DrawZoneIcon(g, m, m.zones[zi], active, hover);
+            }
         }
 
-        // Where the window will land.
-        if (snap_.kind == wt::SnapKind::Edges) {
+        if (!edit_ && snap_.kind == wt::SnapKind::Edges) {
             Pen ghost(theme::Accent, 2.0f);
             ghost.SetDashStyle(DashStyleDash);
-            g.DrawRectangle(&ghost, Local(snap_.target, virt_));
+            g.DrawRectangle(&ghost, Local(snap_.target, o));
         }
+        if (edit_) DrawEditExtras(g);
     }
-
-    POINT dst{ virt_.left, virt_.top }, src{ 0, 0 };
-    SIZE size{ W, H };
-    BLENDFUNCTION blend{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-    ::UpdateLayeredWindow(m_hWnd, screen, &dst, &size, mem, &src, 0, &blend, ULW_ALPHA);
-
-    ::SelectObject(mem, old);
-    ::DeleteObject(dib);
-    ::DeleteDC(mem);
-    ::ReleaseDC(nullptr, screen);
+    EndFrame();
 }

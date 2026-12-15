@@ -1,20 +1,58 @@
-// Full virtual-screen, click-through, per-pixel-alpha overlay shown while a window is dragged.
+// Full virtual-screen overlay.
+//  Drag mode: click-through, shows zones + what the dragged window will snap to.
+//  Edit mode: interactive; drag rulers, hover a zone + press keys to bind a hotkey, X to close.
 #pragma once
+#include "LayeredWnd.h"
 #include "../core/SnapEngine.h"
 
-class COverlayWnd : public CWnd {
+#define WM_OVERLAY_EDIT_CLOSE (WM_APP + 10)   // X button clicked in edit mode (discard)
+
+class COverlayWnd : public CLayeredWnd {
 public:
-    bool Create();
-    void Show(const std::vector<wt::MonitorLayout>& layouts, const wt::SnapEngine& engine);
-    void Update(const wt::SnapResult& snap);   // redraws only if the result changed
-    void Hide();
+    bool Create(CWnd* notify);
+
+    // Drag mode
+    void ShowDrag(const std::vector<wt::MonitorLayout>& layouts, int iconRadius);
+    void UpdateDrag(const wt::SnapResult& snap);   // redraws only if the result changed
+    void HideDrag();
+
+    // Edit mode: edits `layouts` in place.
+    void ShowEdit(std::vector<wt::MonitorLayout>& layouts, int iconRadius);
+    void HideEdit();
+    bool IsEditing() const { return edit_; }
+
+protected:
+    afx_msg void OnMouseMove(UINT flags, CPoint pt);
+    afx_msg void OnLButtonDown(UINT flags, CPoint pt);
+    afx_msg void OnLButtonUp(UINT flags, CPoint pt);
+    afx_msg void OnKeyDown(UINT vk, UINT rep, UINT flags);
+    afx_msg void OnSysKeyDown(UINT vk, UINT rep, UINT flags);
+    afx_msg BOOL OnSetCursor(CWnd* wnd, UINT hit, UINT msg);
+    afx_msg int OnMouseActivate(CWnd* top, UINT hit, UINT msg);
+    DECLARE_MESSAGE_MAP()
 
 private:
-    void Render();
-    void DrawRhombus(Gdiplus::Graphics& g, const wt::MonitorLayout& m, const wt::Zone& z, bool active);
+    struct RulerHit { int monitor = -1; bool vertical = false; double value = 0; };
 
-    const std::vector<wt::MonitorLayout>* layouts_ = nullptr;
-    const wt::SnapEngine* engine_ = nullptr;
+    void Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius, bool edit);
+    void Render();
+    void DrawZoneIcon(Gdiplus::Graphics& g, const wt::MonitorLayout& m, const wt::Zone& z, bool active, bool hover);
+    void DrawEditExtras(Gdiplus::Graphics& g);
+
+    CPoint ToScreen(CPoint client) const { return client + frameRect_.TopLeft(); }
+    RulerHit HitRuler(CPoint screen) const;
+    void UpdateHover(CPoint screen);
+    void RecordKey(UINT vk);
+    CRect CloseButtonRect() const;   // screen px
+
+    CWnd* notify_ = nullptr;
+    std::vector<wt::MonitorLayout>* layouts_ = nullptr;
+    int iconRadius_ = 36;
     wt::SnapResult snap_;
-    CRect virt_;   // virtual screen in screen px
+
+    bool edit_ = false;
+    int hoverMon_ = -1, hoverZone_ = -1;
+    RulerHit hoverRuler_, dragRuler_;
+    bool dragging_ = false;
+    bool hoverClose_ = false;
 };
