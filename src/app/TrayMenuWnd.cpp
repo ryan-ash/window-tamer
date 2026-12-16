@@ -17,10 +17,9 @@ constexpr int kCaptionPadX = 130;     // room for captions wider than the page
 
 // Palette: hue across, lightness down, a grey row at the bottom.
 constexpr int kPalN = 7;
-// 30%..100% in 10% steps, laid out as an arch: up the lower-left edge, over the top,
-// down the right side (lattice slots 6 3 1 0 2 5 7 8); Back sits in the middle.
+// 30%..100% in 10% steps swept left to right (neighbours differ by 10-20%); Back in the middle.
 const int kOpacityPct[8] = { 30, 40, 50, 60, 70, 80, 90, 100 };
-const int kOpacitySlot[8] = { 6, 3, 1, 0, 2, 5, 7, 8 };
+const int kOpacitySlot[8] = { 3, 1, 6, 0, 8, 2, 7, 5 };   // far-left -> far-right, each column top then bottom
 int PctToAlpha(int pct) { return (pct * 255 + 50) / 100; }
 
 // Minimal pixel gradient: columns of square pixels getting more solid left to right.
@@ -339,11 +338,10 @@ void CTrayMenuWnd::BuildPage() {
         put(1, Kind::Startup, startup_ ? L"Start with Windows: on" : L"Start with Windows: off");
         put(2, Kind::ShortcutsNav, L"Shortcuts");
         put(3, Kind::AccentNav, L"Accent colour  " + Hex(accent_));
-        put(4, Kind::Emblem, L"Settings");
+        put(4, Kind::Back, L"Back");
         put(5, Kind::FrameNav, L"Window frame colour  " + Hex(frame_));
-        put(8, Kind::Back, L"Back");
-        put(6, Kind::OpacityNav, L"Overlay opacity  " + std::to_wstring((opacity_ * 100 + 127) / 255) + L"%");
-        slots_ = { pts[7] };
+        put(8, Kind::OpacityNav, L"Overlay opacity  " + std::to_wstring((opacity_ * 100 + 127) / 255) + L"%");
+        slots_ = { pts[6], pts[7] };
         break;
     }
     case Page::Shortcuts: {
