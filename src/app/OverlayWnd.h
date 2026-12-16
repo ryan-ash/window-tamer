@@ -21,6 +21,11 @@ public:
     // Redraws only if something changed. window = dragged window's current frame.
     void UpdateDrag(const wt::SnapResult& snap, const wt::Rect& window);
     void HideDrag();
+    void SetUserOpacity(BYTE a) { userOpacity_ = a; }   // picker + drag overlay
+    void ShowPreview(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, BYTE alpha);
+    void SetPreviewOpacity(BYTE alpha);
+    void HidePreview();
+    bool IsPreviewing() const { return previewing_; }
 
     // Edit mode: edits `layouts` in place.
     void ShowEdit(std::vector<wt::MonitorLayout>& layouts, int iconRadius);
@@ -80,4 +85,6 @@ private:
     bool hoverClose_ = false;
     bool hoverEdit_ = false;
     bool hoverSettings_ = false;
+    bool previewing_ = false;
+    BYTE userOpacity_ = 165;
 };

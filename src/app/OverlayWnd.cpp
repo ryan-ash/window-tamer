@@ -70,7 +70,7 @@ void COverlayWnd::Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius,
 
 void COverlayWnd::ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window) {
     target_ = window;
-    SetOpacity(165);   // the picker is lighter: dim, zones and icons all see-through
+    SetOpacity(userOpacity_);   // user setting (Settings > Opacity)
     Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false, true);
 }
 
@@ -88,7 +88,7 @@ void COverlayWnd::Pick(int mon, int zone) {
 
 void COverlayWnd::ShowDrag(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window) {
     target_ = window;
-    SetOpacity(255);
+    SetOpacity(userOpacity_);
     // Drag mode never modifies the layouts.
     Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false, false);
 }
@@ -103,6 +103,27 @@ void COverlayWnd::UpdateDrag(const wt::SnapResult& snap, const wt::Rect& window)
     snap_ = snap;
     target_ = window;
     Render();
+}
+
+// Settings > Opacity: the drag overlay, click-through and without a window frame, at `alpha`.
+void COverlayWnd::ShowPreview(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, BYTE alpha) {
+    if (edit_ || pick_) return;
+    previewing_ = true;
+    target_.reset();
+    SetOpacity(alpha);
+    Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false, false);
+}
+
+void COverlayWnd::SetPreviewOpacity(BYTE alpha) {
+    if (!previewing_) return;
+    SetOpacity(alpha);
+    Render();
+}
+
+void COverlayWnd::HidePreview() {
+    if (!previewing_) return;
+    previewing_ = false;
+    FadeOut();
 }
 
 void COverlayWnd::HideDrag() { if (!edit_ && !pick_) FadeOut(); }

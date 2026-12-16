@@ -39,6 +39,7 @@ BEGIN_MESSAGE_MAP(CTrayWnd, CFrameWnd)
     ON_MESSAGE(WM_TRAYMENU_SHORTCUT, &CTrayWnd::OnMenuShortcut)
     ON_MESSAGE(WM_TRAYMENU_LISTEN, &CTrayWnd::OnMenuListen)
     ON_MESSAGE(WM_TRAYMENU_COLOR, &CTrayWnd::OnMenuColor)
+    ON_MESSAGE(WM_TRAYMENU_OPACITY, &CTrayWnd::OnMenuOpacity)
     ON_REGISTERED_MESSAGE(WM_TASKBARCREATED, &CTrayWnd::OnTaskbarCreated)
 END_MESSAGE_MAP()
 
@@ -61,6 +62,9 @@ int CTrayWnd::OnCreate(LPCREATESTRUCT cs) {
     frame_ = winutil::LoadColor(L"FrameColor", theme::DefaultFrame);
     theme::SetAccent(accent_);
     theme::SetFrame(frame_);
+    opacity_ = int(winutil::LoadColor(L"Opacity", 0xFF0000A5u) & 0xFF);   // stored as 0xFF0000aa
+    if (opacity_ < 40) opacity_ = 40;
+    overlay_.SetUserOpacity(BYTE(opacity_));
     RebuildLayouts();
     RegisterHotkeys();
     AddTrayIcon();
@@ -136,6 +140,7 @@ LRESULT CTrayWnd::OnMenuCommand(WPARAM cmd, LPARAM) {
 void CTrayWnd::RefreshMenu() {
     menu_.SetState(enabled_, winutil::IsStartupEnabled());
     menu_.SetColors(accent_, frame_);
+    menu_.SetOpacity(opacity_);
 
     std::vector<CTrayMenuWnd::Shortcut> list;
     shortcutZones_.clear();
@@ -195,6 +200,25 @@ LRESULT CTrayWnd::OnMenuShortcut(WPARAM index, LPARAM lp) {
         winutil::SaveLayoutText(savedText_);
     }
     RefreshMenu();
+    return 0;
+}
+
+LRESULT CTrayWnd::OnMenuOpacity(WPARAM what, LPARAM alpha) {
+    if (what == 2) { overlay_.HidePreview(); return 0; }
+    if (what == 1) {
+        opacity_ = std::clamp(int(alpha), 40, 255);
+        overlay_.SetUserOpacity(BYTE(opacity_));
+        winutil::SaveColor(L"Opacity", 0xFF000000u | unsigned(opacity_));
+        RefreshMenu();
+        overlay_.SetPreviewOpacity(BYTE(opacity_));
+        return 0;
+    }
+    if (overlay_.IsPreviewing()) overlay_.SetPreviewOpacity(BYTE(alpha));
+    else if (!editing_ && !dragged_ && !overlay_.IsPicking()) {
+        RebuildLayouts();
+        overlay_.ShowPreview(layouts_, engine_->Settings().iconRadiusPx, BYTE(alpha));
+        menu_.SetWindowPos(&CWnd::wndTopMost, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // keep the page above it
+    }
     return 0;
 }
 

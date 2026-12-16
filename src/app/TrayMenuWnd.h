@@ -12,6 +12,7 @@
 #define WM_TRAYMENU_SHORTCUT (WM_APP + 21)   // wParam = shortcut index, lParam = MAKELPARAM(vk, mods); vk 0 = cleared
 #define WM_TRAYMENU_LISTEN   (WM_APP + 22)   // wParam = 1 while a shortcut is being recorded (release hotkeys), 0 after
 #define WM_TRAYMENU_COLOR    (WM_APP + 23)   // wParam = 0 accent / 1 frame, lParam = ARGB
+#define WM_TRAYMENU_OPACITY  (WM_APP + 24)   // wParam = 0 preview / 1 set / 2 stop preview, lParam = alpha
 
 class CTrayMenuWnd : public CLayeredWnd {
 public:
@@ -34,10 +35,12 @@ public:
     void SetState(bool snapping, bool startup);
     void SetShortcuts(std::vector<Shortcut> list);
     void SetColors(unsigned accent, unsigned frame);
+    void SetOpacity(int alpha) { opacity_ = alpha; if (IsShown()) { BuildPage(); Render(); } }
     const std::wstring& PickerText() const { return pickerText_; }
 
 protected:
     afx_msg void OnMouseMove(UINT flags, CPoint pt);
+    void PreviewHot();
     afx_msg void OnMouseLeave();
     afx_msg void OnLButtonUp(UINT flags, CPoint pt);
     afx_msg void OnActivate(UINT state, CWnd* other, BOOL minimized);
@@ -45,9 +48,9 @@ protected:
     DECLARE_MESSAGE_MAP()
 
 private:
-    enum class Page { Main, Settings, Shortcuts, Accent, Frame };
+    enum class Page { Main, Settings, Shortcuts, Accent, Frame, Opacity };
     enum class Kind { Picker, Settings, Edit, Exit, Snap, Startup, ShortcutsNav, AccentNav, FrameNav,
-                      Emblem, Back, Shortcut, Swatch, Reset };
+                      Emblem, Back, Shortcut, Swatch, Reset, OpacityNav, OpacityLevel };
     struct Item {
         Kind kind;
         float x, y;              // centre, relative to the page centre
@@ -85,6 +88,8 @@ private:
     bool tracking_ = false;
     bool snapping_ = true, startup_ = false;
     unsigned accent_ = 0, frame_ = 0;
+    int opacity_ = 165;
+    void OnHidden() override;
     std::vector<Shortcut> shortcuts_;
     std::wstring pickerText_;
 

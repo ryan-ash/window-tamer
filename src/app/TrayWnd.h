@@ -23,6 +23,7 @@ protected:
     afx_msg LRESULT OnMenuShortcut(WPARAM, LPARAM);
     afx_msg LRESULT OnMenuListen(WPARAM, LPARAM);
     afx_msg LRESULT OnMenuColor(WPARAM, LPARAM);
+    afx_msg LRESULT OnMenuOpacity(WPARAM, LPARAM);
     afx_msg void OnHotKey(UINT id, UINT mods, UINT vk);
     afx_msg void OnDisplayChange(UINT bpp, int cx, int cy);
     afx_msg void OnSettingChange(UINT flags, LPCTSTR section);
@@ -84,4 +85,5 @@ private:
     HWND pickTarget_ = nullptr;
     std::vector<std::wstring> shortcutZones_;  // Shortcuts page index -> zone name ("" = picker)
     unsigned accent_ = 0, frame_ = 0;
+    int opacity_ = 165;
 };
