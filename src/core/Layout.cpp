@@ -1,4 +1,4 @@
-#include "Layout.h"
+﻿#include "Layout.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -87,7 +87,7 @@ double MonitorLayout::MoveRuler(bool vertical, double from, double to) {
 }
 
 MonitorLayout DefaultLayout(const Rect& workArea, const std::wstring& id) {
-    // Letters around S on the keyboard: Q W E / L R / Z X C, B = bottom; X = middle (fullscreen).
+    // Letters around S on the keyboard: Q W E / A S D / Z X C S = bottom, X = middle (fullscreen).
     MonitorLayout m;
     m.id = id;
     m.workArea = workArea;
@@ -96,10 +96,10 @@ MonitorLayout DefaultLayout(const Rect& workArea, const std::wstring& id) {
         { L"Top-right",    {0.5, 0.0, 0.5, 0.5}, {'E'} },
         { L"Bottom-left",  {0.0, 0.5, 0.5, 0.5}, {'Z'} },
         { L"Bottom-right", {0.5, 0.5, 0.5, 0.5}, {'C'} },
-        { L"Left half",    {0.0, 0.0, 0.5, 1.0}, {'L'} },
-        { L"Right half",   {0.5, 0.0, 0.5, 1.0}, {'R'} },
+        { L"Left half",    {0.0, 0.0, 0.5, 1.0}, {'A'} },
+        { L"Right half",   {0.5, 0.0, 0.5, 1.0}, {'D'} },
         { L"Top half",     {0.0, 0.0, 1.0, 0.5}, {'W'} },
-        { L"Bottom half",  {0.0, 0.5, 1.0, 0.5}, {'B'} },
+        { L"Bottom half",  {0.0, 0.5, 1.0, 0.5}, {'S'} },
         { L"Fullscreen",   {0.0, 0.0, 1.0, 1.0}, {'X'}, true },
     };
     return m;
@@ -145,11 +145,12 @@ void ApplySaved(std::vector<MonitorLayout>& layouts, const std::wstring& text) {
         std::vector<Zone> zones = it->second;
         if (!hadFullscreen)   // files saved before the fullscreen zone existed
             for (auto& z : m.zones) if (z.maximize) zones.push_back(z);
-        // Zones still on the old numpad defaults move to the new letter defaults.
+        // Zones still on old defaults (numpad, or the first letter set) move to the new letter defaults.
         static const std::pair<const wchar_t*, int> oldKeys[] = {
             { L"Top-left", 0x67 }, { L"Top-right", 0x69 }, { L"Bottom-left", 0x61 }, { L"Bottom-right", 0x63 },
             { L"Left half", 0x64 }, { L"Right half", 0x66 }, { L"Top half", 0x68 }, { L"Bottom half", 0x62 },
-            { L"Fullscreen", 0x65 } };
+            { L"Fullscreen", 0x65 },
+            { L"Left half", 'L' }, { L"Right half", 'R' }, { L"Bottom half", 'B' } };   // short-lived letter set
         for (auto& z : zones)
             for (const auto& [name, vk] : oldKeys)
                 if (z.name == name && z.hotkey == Hotkey{ vk, 0 })

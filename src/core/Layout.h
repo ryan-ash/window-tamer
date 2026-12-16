@@ -57,7 +57,7 @@ struct MonitorLayout {
 };
 
 // Default: 4 quarters + left/right halves + top/bottom halves + fullscreen. Hotkeys: Q E Z C quarters,
-// L R W B halves, X fullscreen (old numpad defaults in saved files are migrated).
+// A D W S halves, X fullscreen (old numpad defaults in saved files are migrated).
 MonitorLayout DefaultLayout(const Rect& workArea, const std::wstring& id = L"");
 
 // Text format, one block per monitor:

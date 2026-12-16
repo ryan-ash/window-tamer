@@ -81,7 +81,7 @@ int main() {
     ApplySaved(old, L"[monitor A]\nzone 0 0 0.5 1 0 100 Left half\n");
     CHECK(old[0].zones.size() == 2 && old[0].zones[1].maximize);
     // ...and old numpad defaults (Num 4 = 100) move to the letter defaults; custom keys stay.
-    CHECK(old[0].zones[0].hotkey == (Hotkey{'L', 0}));
+    CHECK(old[0].zones[0].hotkey == (Hotkey{'A', 0}));
     CHECK(old[0].zones[1].hotkey == (Hotkey{'X', 0}));
     std::vector<MonitorLayout> custom = {DefaultLayout({0, 0, 1000, 1000}, L"A")};
     ApplySaved(custom, L"[monitor A]\nzone 0 0 0.5 1 0 101 Left half\n");
