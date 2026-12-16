@@ -87,21 +87,20 @@ double MonitorLayout::MoveRuler(bool vertical, double from, double to) {
 }
 
 MonitorLayout DefaultLayout(const Rect& workArea, const std::wstring& id) {
-    constexpr int NUM1 = 0x61, NUM2 = 0x62, NUM3 = 0x63, NUM4 = 0x64,
-                  NUM5 = 0x65, NUM6 = 0x66, NUM7 = 0x67, NUM8 = 0x68, NUM9 = 0x69;
+    // Letters around S on the keyboard: Q W E / L R / Z X C, B = bottom; X = middle (fullscreen).
     MonitorLayout m;
     m.id = id;
     m.workArea = workArea;
     m.zones = {
-        { L"Top-left",     {0.0, 0.0, 0.5, 0.5}, {NUM7} },
-        { L"Top-right",    {0.5, 0.0, 0.5, 0.5}, {NUM9} },
-        { L"Bottom-left",  {0.0, 0.5, 0.5, 0.5}, {NUM1} },
-        { L"Bottom-right", {0.5, 0.5, 0.5, 0.5}, {NUM3} },
-        { L"Left half",    {0.0, 0.0, 0.5, 1.0}, {NUM4} },
-        { L"Right half",   {0.5, 0.0, 0.5, 1.0}, {NUM6} },
-        { L"Top half",     {0.0, 0.0, 1.0, 0.5}, {NUM8} },
-        { L"Bottom half",  {0.0, 0.5, 1.0, 0.5}, {NUM2} },
-        { L"Fullscreen",   {0.0, 0.0, 1.0, 1.0}, {NUM5}, true },
+        { L"Top-left",     {0.0, 0.0, 0.5, 0.5}, {'Q'} },
+        { L"Top-right",    {0.5, 0.0, 0.5, 0.5}, {'E'} },
+        { L"Bottom-left",  {0.0, 0.5, 0.5, 0.5}, {'Z'} },
+        { L"Bottom-right", {0.5, 0.5, 0.5, 0.5}, {'C'} },
+        { L"Left half",    {0.0, 0.0, 0.5, 1.0}, {'L'} },
+        { L"Right half",   {0.5, 0.0, 0.5, 1.0}, {'R'} },
+        { L"Top half",     {0.0, 0.0, 1.0, 0.5}, {'W'} },
+        { L"Bottom half",  {0.0, 0.5, 1.0, 0.5}, {'B'} },
+        { L"Fullscreen",   {0.0, 0.0, 1.0, 1.0}, {'X'}, true },
     };
     return m;
 }
@@ -146,6 +145,16 @@ void ApplySaved(std::vector<MonitorLayout>& layouts, const std::wstring& text) {
         std::vector<Zone> zones = it->second;
         if (!hadFullscreen)   // files saved before the fullscreen zone existed
             for (auto& z : m.zones) if (z.maximize) zones.push_back(z);
+        // Zones still on the old numpad defaults move to the new letter defaults.
+        static const std::pair<const wchar_t*, int> oldKeys[] = {
+            { L"Top-left", 0x67 }, { L"Top-right", 0x69 }, { L"Bottom-left", 0x61 }, { L"Bottom-right", 0x63 },
+            { L"Left half", 0x64 }, { L"Right half", 0x66 }, { L"Top half", 0x68 }, { L"Bottom half", 0x62 },
+            { L"Fullscreen", 0x65 } };
+        for (auto& z : zones)
+            for (const auto& [name, vk] : oldKeys)
+                if (z.name == name && z.hotkey == Hotkey{ vk, 0 })
+                    for (const auto& d : m.zones)
+                        if (d.name == name) z.hotkey = d.hotkey;
         m.zones = zones;
     }
 }

@@ -16,6 +16,8 @@ protected:
     afx_msg LRESULT OnMenuCommand(WPARAM, LPARAM);
     afx_msg LRESULT OnOverlayClose(WPARAM, LPARAM);
     afx_msg LRESULT OnPick(WPARAM, LPARAM);
+    afx_msg LRESULT OnOverlayEdited(WPARAM, LPARAM);
+    void SaveEdits();
     afx_msg LRESULT OnMenuShortcut(WPARAM, LPARAM);
     afx_msg LRESULT OnMenuListen(WPARAM, LPARAM);
     afx_msg LRESULT OnMenuColor(WPARAM, LPARAM);

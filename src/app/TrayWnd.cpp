@@ -33,6 +33,7 @@ BEGIN_MESSAGE_MAP(CTrayWnd, CFrameWnd)
     ON_MESSAGE(WM_TRAYMENU_COMMAND, &CTrayWnd::OnMenuCommand)
     ON_MESSAGE(WM_OVERLAY_CLOSE, &CTrayWnd::OnOverlayClose)
     ON_MESSAGE(WM_OVERLAY_PICK, &CTrayWnd::OnPick)
+    ON_MESSAGE(WM_OVERLAY_EDITED, &CTrayWnd::OnOverlayEdited)
     ON_MESSAGE(WM_TRAYMENU_SHORTCUT, &CTrayWnd::OnMenuShortcut)
     ON_MESSAGE(WM_TRAYMENU_LISTEN, &CTrayWnd::OnMenuListen)
     ON_MESSAGE(WM_TRAYMENU_COLOR, &CTrayWnd::OnMenuColor)
@@ -105,6 +106,7 @@ LRESULT CTrayWnd::OnTaskbarCreated(WPARAM, LPARAM) {  // Explorer restarted
 
 LRESULT CTrayWnd::OnTrayIcon(WPARAM, LPARAM lp) {
     if (lp == WM_LBUTTONUP || lp == WM_RBUTTONUP) {
+        if (editing_) { EndEdit(true); return 0; }   // no menu while editing: the icon closes edit mode
         CPoint pt;
         ::GetCursorPos(&pt);
         RefreshMenu();
@@ -211,30 +213,35 @@ void CTrayWnd::StartEdit() {
     UnregisterHotkeys();          // so pressing a bound combo records it instead of firing
     RebuildLayouts();
     editLayouts_ = layouts_;
-    menu_.SetEditActive(true);    // menu stays open (pinned) while editing
+    menu_.Close();                // no tray buttons while editing: Esc or the X closes it
     overlay_.ShowEdit(editLayouts_, engine_->Settings().iconRadiusPx);
-    menu_.FadeIn();               // keep the menu above the overlay
 }
 
 void CTrayWnd::EndEdit(bool apply) {
     if (!editing_) return;
     editing_ = false;
-    if (apply) {
-        layouts_ = editLayouts_;
-        engine_ = std::make_unique<wt::SnapEngine>(layouts_);
-        savedText_ = wt::Serialize(layouts_);
-        winutil::SaveLayoutText(savedText_);
-    }
+    if (apply) SaveEdits();
     overlay_.HideEdit();
-    menu_.SetEditActive(false);
-    menu_.Close();
     if (enabled_) RegisterHotkeys();
 }
 
-LRESULT CTrayWnd::OnOverlayClose(WPARAM, LPARAM) {   // X / Esc: discard edits or cancel the picker
+// Edits apply as you make them; X / Esc just closes edit mode (or cancels the picker).
+LRESULT CTrayWnd::OnOverlayClose(WPARAM, LPARAM) {
     if (overlay_.IsPicking()) ClosePicker();
-    else EndEdit(false);
+    else EndEdit(true);
     return 0;
+}
+
+LRESULT CTrayWnd::OnOverlayEdited(WPARAM, LPARAM) {
+    if (editing_) SaveEdits();
+    return 0;
+}
+
+void CTrayWnd::SaveEdits() {
+    layouts_ = editLayouts_;
+    engine_ = std::make_unique<wt::SnapEngine>(layouts_);
+    savedText_ = wt::Serialize(layouts_);
+    winutil::SaveLayoutText(savedText_);
 }
 
 // ---------- zone picker ----------

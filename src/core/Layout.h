@@ -56,8 +56,8 @@ struct MonitorLayout {
     std::vector<int> ZonesOnRuler(bool vertical, double value) const;
 };
 
-// Default: 4 quarters + left/right halves + top/bottom halves + fullscreen. Hotkeys are the numpad
-// digits that look like the zone (7 9 1 3 = quarters, 4 6 8 2 = halves, 5 = fullscreen).
+// Default: 4 quarters + left/right halves + top/bottom halves + fullscreen. Hotkeys: Q E Z C quarters,
+// L R W B halves, X fullscreen (old numpad defaults in saved files are migrated).
 MonitorLayout DefaultLayout(const Rect& workArea, const std::wstring& id = L"");
 
 // Text format, one block per monitor:

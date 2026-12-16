@@ -209,6 +209,7 @@ void COverlayWnd::OnLButtonUp(UINT, CPoint pt) {
     dragging_ = false;
     ReleaseCapture();
     hoverRuler_ = {};
+    if (notify_) notify_->PostMessage(WM_OVERLAY_EDITED);
     UpdateHover(ToScreen(pt));
     Render();
 }
@@ -233,7 +234,9 @@ void COverlayWnd::OnSysKeyDown(UINT vk, UINT, UINT) { RecordKey(vk); }   // Alt+
 
 void COverlayWnd::RecordKey(UINT vk) {
     if (pick_) { PickKey(vk); return; }
-    if (!edit_ || IsModifierKey(vk) || hoverMon_ < 0 || hoverZone_ < 0) return;
+    if (!edit_ || IsModifierKey(vk)) return;
+    if (vk == VK_ESCAPE) { if (notify_) notify_->PostMessage(WM_OVERLAY_CLOSE); return; }   // close, never a binding
+    if (hoverMon_ < 0 || hoverZone_ < 0) return;
     wt::Hotkey hk{ int(vk), winutil::CurrentModifiers(false) };
     auto& m = (*layouts_)[hoverMon_];
     if ((vk == VK_DELETE || vk == VK_BACK) && hk.mods == 0) {
@@ -242,6 +245,7 @@ void COverlayWnd::RecordKey(UINT vk) {
         for (auto& z : m.zones) if (z.hotkey == hk) z.hotkey = {};   // one zone per combo per monitor
     }
     m.zones[hoverZone_].hotkey = hk;
+    if (notify_) notify_->PostMessage(WM_OVERLAY_EDITED);
     Render();
 }
 
@@ -287,34 +291,18 @@ void COverlayWnd::DrawEditExtras(Graphics& g) {
     const CRect& o = frameRect_;
     FontFamily ff(L"Segoe UI");
 
-    // Edit mode: key bar in the bottom-left of the primary monitor (the picker shows none).
-    if (!pick_) {
+    // Edit mode: one plain line while a zone is hovered, nothing otherwise.
+    if (edit_ && !dragging_ && hoverMon_ >= 0 && hoverZone_ >= 0) {
         const wt::Rect& wa = (*layouts_)[0].workArea;
-        std::vector<std::pair<std::wstring, std::wstring>> keys;
-        if (pick_) {
-            keys = { { L"Click / zone key", L"place" }, { L"Enter", L"hovered zone" }, { L"Esc", L"cancel" } };
-            if (!pickerText_.empty()) keys.push_back({ pickerText_, L"cancel" });
-        } else {
-            keys = { { L"Drag line", L"resize" }, { L"Hover + keys", L"bind" }, { L"Del", L"clear" },
-                     { L"Esc", L"discard" }, { L"Edit button", L"apply" } };
-        }
-        Font keyFont(&ff, 13, FontStyleBold, UnitPixel), textFont(&ff, 13, FontStyleRegular, UnitPixel);
-        SolidBrush keyText(theme::Background), keyBg(theme::Accent), text(theme::Text), shade(theme::LabelBg);
-        REAL x = REAL(wa.left - o.left + 20), y = REAL(wa.bottom - o.top - 36);
-        for (const auto& [key, what] : keys) {
-            RectF kb, tb;
-            g.MeasureString(key.c_str(), -1, &keyFont, PointF(x, y), &kb);
-            g.MeasureString(what.c_str(), -1, &textFont, PointF(x, y), &tb);
-            // key chip as a flattened diamond-ended pill
-            REAL h = kb.Height + 4, l = x, r = x + kb.Width + 10, cy = y + kb.Height / 2;
-            PointF chip[6] = { {l, cy}, {l + 6, cy - h / 2}, {r + 6, cy - h / 2}, {r + 12, cy}, {r + 6, cy + h / 2}, {l + 6, cy + h / 2} };
-            g.FillPolygon(&keyBg, chip, 6);
-            g.DrawString(key.c_str(), -1, &keyFont, PointF(x + 6, y), &keyText);
-            REAL tx = r + 16;
-            g.FillRectangle(&shade, tx - 2, y, tb.Width + 4, tb.Height);
-            g.DrawString(what.c_str(), -1, &textFont, PointF(tx, y), &text);
-            x = tx + tb.Width + 22;
-        }
+        std::wstring hint = L"Press a key to set the shortcut for " + (*layouts_)[hoverMon_].zones[hoverZone_].name +
+                            L". Delete removes it.";
+        Font font(&ff, 15, FontStyleRegular, UnitPixel);
+        SolidBrush text(theme::Text), shade(theme::LabelBg);
+        PointF at(REAL(wa.left - o.left + 20), REAL(wa.bottom - o.top - 36));
+        RectF b;
+        g.MeasureString(hint.c_str(), -1, &font, at, &b);
+        g.FillRectangle(&shade, b.X - 6, b.Y - 3, b.Width + 12, b.Height + 6);
+        g.DrawString(hint.c_str(), -1, &font, at, &text);
     }
 
     // Close button: half-transparent X.
