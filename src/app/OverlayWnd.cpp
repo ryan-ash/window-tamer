@@ -284,8 +284,8 @@ void COverlayWnd::DrawEditExtras(Graphics& g) {
     const CRect& o = frameRect_;
     FontFamily ff(L"Segoe UI");
 
-    // Key bar in the bottom-left of the primary monitor: just the keys and what they do.
-    {
+    // Edit mode: key bar in the bottom-left of the primary monitor (the picker shows none).
+    if (!pick_) {
         const wt::Rect& wa = (*layouts_)[0].workArea;
         std::vector<std::pair<std::wstring, std::wstring>> keys;
         if (pick_) {
