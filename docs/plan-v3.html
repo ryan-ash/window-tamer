@@ -46,7 +46,7 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
 </style>
 </head><body><div id="ver"><span>plan</span><a href="plan-v1.html" title="first plan: stack, architecture, screens" class="">v1</a><a href="plan-v2.html" title="diamond UI, settings, colours" class="">v2</a><a href="plan-v3.html" title="status, stretch goals, distribution" class="cur">v3</a></div><div class="haz l"></div><div class="haz r"></div><nav id="toc" class="closed"><button>☰ CONTENTS</button><ol><li><a href="#done">Done</a></li><li><a href="#stretch">Stretch goals</a></li><li><a href="#designs">Designs as built</a></li><li><a href="#dist">Installer & distribution</a></li><li><a href="#later">Still open</a></li></ol></nav><div id="tip"></div><svg id="ptr"></svg><main>
 <h1>WindowTamer</h1>
-<div class="sub">plan v3 · where we are after v0.1 + v2 · what's next · getting it onto other machines</div>
+<div class="sub">plan v3 · status at v0.2 · what's next · distribution</div>
 
 <h2 id="done">1 · Done from the first plans</h2>
 <div class="card">
@@ -78,12 +78,17 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
 <div class="card">
 <ul class="stretch">
 <li><b>Zone picker</b> (Ctrl+Win+X): place the focused window without dragging it. Esc, X or the shortcut again cancels.</li>
-<li><b>Zone keys mid-drag</b>: press Num 7 while dragging and the window fills that zone on release.</li>
-<li><b>Fullscreen zone</b> (Num 5): really maximizes, restores to where the window was, and toggles off if it's already maximized.</li>
+<li><b>Zone keys mid-drag</b>: press a zone key (Q = top-left) while dragging and the window fills that zone on release.</li>
+<li><b>Fullscreen zone</b> (X): really maximizes, restores to where the window was, and toggles off if it's already maximized.</li>
 <li><b>Frame around the window being placed</b>, following it during drags.</li>
-<li><b>Size labels</b> on every zone touching the ruler you're dragging.</li>
+<li><b>Size labels</b> on every zone touching the line being dragged.</li>
 <li><b>Rhombus icon</b>: glossy, accent-coloured wrap.</li>
-<li><b>GitHub</b>: private repo, clean history, <code>v0.1</code> release with the exe.</li>
+<li><b>GitHub</b>: private repo, clean history, <code>v0.1</code> and <code>v0.2</code> releases with the exe.</li>
+<li><b>Edit mode, simpler</b>: changes save as they're made, Esc or the corner X closes it, and a one-line hint shows the hovered zone's icon.</li>
+<li><b>Picker corner buttons</b>: settings (gear) and edit (pencil) next to the X.</li>
+<li><b>Overlay opacity</b> setting, 30–100%, with a live preview behind the settings page.</li>
+<li><b>Letter keys</b> by default: Q W E / A S D / Z X C (S bottom, X fullscreen). Older layouts are migrated once.</li>
+<li><b>Pastel default colours</b>: mint accent, muted cyan frame.</li>
 </ul>
 <div class="note pink" style="left:-24px;bottom:-18px">none of these were in v1!</div>
 </div>
@@ -108,9 +113,9 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
  <path d="M0 -100L100 0 0 100 -100 0z" fill="#101013" stroke="#555" stroke-width="1.5"/>
  <g fill="#1e1e24" stroke="#888" stroke-width="1.5">
   <use href="#dia" x="0" y="-56"/><use href="#dia" x="-28" y="-28"/><use href="#dia" x="28" y="-28"/>
-  <use href="#dia" x="-56" y="0" fill="#39ff14"/><use href="#dia" x="0" y="0" fill="#39ff14" stroke="#39ff14"/><use href="#dia" x="56" y="0" fill="#00aabe"/>
+  <use href="#dia" x="-56" y="0" fill="#39ff14"/><use href="#dia" x="0" y="0"/><use href="#dia" x="56" y="0" fill="#00aabe"/>
   <use href="#dia" x="-28" y="28" fill="#18181c" stroke="none"/><use href="#dia" x="28" y="28" fill="#18181c" stroke="none"/><use href="#dia" x="0" y="56"/></g>
- <g fill="#ddd" font-size="11" text-anchor="middle"><text x="0" y="-52">◧</text><text x="-28" y="-24">⏻</text><text x="28" y="-24">⌨</text><text x="0" y="4" fill="#000">⚙</text><text x="0" y="60">‹</text></g>
+ <g fill="#ddd" font-size="11" text-anchor="middle"><text x="0" y="-52">◧</text><text x="-28" y="-24">⏻</text><text x="28" y="-24">⌨</text><text x="0" y="4">‹</text><text x="0" y="60">▦</text></g>
 </g>
 <!-- shortcuts -->
 <g transform="translate(620,190)">
@@ -121,7 +126,7 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
   <use href="#dia" x="-56" y="-28"/><use href="#dia" x="0" y="-28"/><use href="#dia" x="56" y="-28"/>
   <use href="#dia" x="-84" y="0"/><use href="#dia" x="-28" y="0"/><use href="#dia" x="28" y="0"/><use href="#dia" x="84" y="0"/>
   <use href="#dia" x="0" y="84"/></g>
- <g fill="#bbb" font-size="7" text-anchor="middle"><text x="0" y="-80">C+W+X</text><text x="-28" y="-52" fill="#000">Num 7</text><text x="28" y="-52">Num 9</text><text x="-56" y="-24">Num 4</text><text x="0" y="-24">Num 5</text><text x="56" y="-24">Num 6</text><text x="-84" y="4">Num 1</text><text x="-28" y="4">Num 8</text><text x="28" y="4">Num 2</text><text x="84" y="4">Num 3</text><text x="0" y="88" font-size="12">‹</text></g>
+ <g fill="#bbb" font-size="7" text-anchor="middle"><text x="0" y="-80">C+W+X</text><text x="-28" y="-52" fill="#000">Q</text><text x="28" y="-52">E</text><text x="-56" y="-24">A</text><text x="0" y="-24">X</text><text x="56" y="-24">D</text><text x="-84" y="4">Z</text><text x="-28" y="4">W</text><text x="28" y="4">S</text><text x="84" y="4">C</text><text x="0" y="88" font-size="12">‹</text></g>
  <text x="0" y="145" text-anchor="middle" fill="#ddd" font-size="11">Press keys • Del clears • Esc cancels</text>
 </g>
 <!-- palette -->
@@ -137,8 +142,7 @@ for(let u=0;u<7;u++)for(let v=0;v<7;v++){const x=(u-v)*15,y=(u+v-6)*15;let c=v<6
 g.insertAdjacentHTML('beforeend',`<path d="M${x} ${y-12}L${x+12} ${y} ${x} ${y+12} ${x-12} ${y}z" fill="${c}"/>`)}})();
 </script>
 <div class="grid2" style="margin-top:18px">
-<div><b>Overlay key bar</b> (bottom-left), keys only:<br>
-<span class="chip">Click / zone key</span> place <span class="chip">Enter</span> hovered zone <span class="chip">Esc</span> cancel <span class="chip">Ctrl+Win+X</span> cancel</div>
+<div><b>Picker corner</b> (top-right): gear opens settings, pencil switches to edit mode, X cancels. No key hints at the bottom; edit mode shows one line with the hovered zone's icon.</div>
 <div><b>Window being placed</b>: a 3 px frame in the frame colour, drawn <i>inside</i> the window's visible edges so it never covers the neighbours.</div>
 </div>
 <div class="note scrib" style="right:10px;bottom:-56px">empty slots are drawn faint, so the lattice reads as one big diamond</div>
@@ -160,19 +164,19 @@ g.insertAdjacentHTML('beforeend',`<path d="M${x} ${y-12}L${x+12} ${y} ${x} ${y+1
 </svg>
 <ol>
 <li><b>Portable exe</b> stays the main download. It already needs nothing installed.</li>
-<li><b>Setup.exe with Inno Setup</b>: per-user install to <code>%LOCALAPPDATA%\Programs\WindowTamer</code>, no admin prompt. It adds a Start-menu shortcut, an optional "start with Windows" checkbox (the same HKCU Run key the app uses), and an uninstaller that closes the running copy. Settings and layout are kept unless you tick "remove settings".</li>
+<li><b>Setup.exe with Inno Setup</b>: per-user install to <code>%LOCALAPPDATA%\Programs\WindowTamer</code>, no admin prompt. It adds a Start-menu shortcut, an optional "start with Windows" checkbox (the same HKCU Run key the app uses), and an uninstaller that closes the running copy. Settings and layout are kept unless "remove settings" is ticked.</li>
 <li><b>GitHub Actions</b>: pushing a <code>v*</code> tag builds the Release exe, runs the core tests, builds Setup.exe and attaches both to a draft release. One catch: the hosted runner has VS 2022, not 2026, so the CI build overrides the toolset to v143 (or we pin our own runner).</li>
-<li><b>Code signing</b>: unsigned exes get a SmartScreen "unknown publisher" warning. Options: Azure Trusted Signing (about $10/month) or SignPath (free for open source, so it needs a public repo). It can wait until people other than you install it.</li>
+<li><b>Code signing</b>: unsigned exes get a SmartScreen "unknown publisher" warning. Options: Azure Trusted Signing (about $10/month) or SignPath (free for open source, so it needs a public repo). Worth doing once the app is shared more widely.</li>
 <li><b>winget</b>: once the repo or release is public, submit a manifest to winget-pkgs that points at Setup.exe, so <code>winget install WindowTamer</code> works.</li>
 <li><b>Updates</b>: start simple. The app checks the latest GitHub release once a day and shows a tray balloon that links to it. It doesn't download anything itself.</li>
 </ol>
-<div class="note sticky" style="right:-16px;top:-22px">winget and SignPath both need a public repo. Today it's private, so that's your call later.</div>
+<div class="note sticky" style="right:-16px;top:-22px">winget and SignPath both need a public repo. The repo is private for now.</div>
 </div>
 
 <h2 id="later">5 · Still open</h2>
 <div class="card">
 <ul>
-<li>Edit mode round 2 ("we'll talk a bit more later"): add, split and delete zones, and different layouts per monitor.</li>
+<li>Edit mode round 2: add, split and delete zones, and different layouts per monitor.</li>
 <li>"Run elevated" option, so admin windows (Task Manager…) can be placed too.</li>
 <li>Optionally switch off Windows' own Snap while WindowTamer is running.</li>
 </ul>

@@ -47,16 +47,16 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
 </head><body><div id="ver"><span>plan</span><a href="plan-v1.html" title="first plan: stack, architecture, screens" class="cur">v1</a><a href="plan-v2.html" title="diamond UI, settings, colours" class="">v2</a><a href="plan-v3.html" title="status, stretch goals, distribution" class="">v3</a></div><div class="haz l"></div><div class="haz r"></div><nav id="toc" class="closed"><button>☰ CONTENTS</button><ol><li><a href="#stack">Stack</a></li><li><a href="#arch">How it fits together</a></li><li><a href="#gotchas">Things that bite</a></li><li><a href="#screens">Screens</a></li><li><a href="#order">Order of work</a></li></ol></nav><div id="tip"></div><svg id="ptr"></svg><main>
 
 <h1>WindowTamer</h1>
-<div class="sub">plan v1 · C++ / MFC · one tiny exe · nothing runs until Ash says go</div>
+<div class="sub">plan v1 · C++ / MFC · one tiny exe</div>
 
 <h2 id="stack">1 · Stack</h2>
 <div class="card">
 <table>
 <tr><th></th><th>MFC (static) ← pick</th><th>Qt (static)</th></tr>
 <tr><td>exe size</td><td>~2–4 MB, one file</td><td>~8–15 MB min, one file</td></tr>
-<tr><td>to get a single exe</td><td>VS: "Use MFC in a Static Library" + <code>/MT</code>. Done.</td><td>build Qt itself statically (hours); LGPL makes static linking awkward unless you buy a licence</td></tr>
+<tr><td>to get a single exe</td><td>VS: "Use MFC in a Static Library" + <code>/MT</code>. Done.</td><td>build Qt itself statically (hours); LGPL makes static linking awkward without a commercial licence</td></tr>
 <tr><td>Win32 hooks</td><td>native, zero glue</td><td>drop to Win32 anyway</td></tr>
-<tr><td>markup</td><td>.rc dialog editor (the one you liked)</td><td>.ui files / QML</td></tr>
+<tr><td>markup</td><td>.rc dialog editor</td><td>.ui files / QML</td></tr>
 <tr><td>cross-platform</td><td>no</td><td>UI yes, hooks no</td></tr>
 </table>
 <div class="note sticky" style="right:-30px;top:-34px">Qt would only port the UI, and window hooking is Windows-only anyway. MFC it is.</div>
@@ -84,14 +84,14 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
 </g></g>
 <g class="hand" font-size="20" fill="#1f4fbf"><text x="270" y="172">start/end</text><text x="625" y="172">rect, cursor</text><text x="590" y="270">"light up this"</text><text x="160" y="262">on END</text><text x="160" y="405">Win+Num7</text></g>
 </svg>
-<div class="note sticky" data-point=".green" style="left:-36px;top:200px">Green boxes = plain C++. The only part you could ever port.</div>
-<div class="note pink" data-point="#b-overlay" style="right:-20px;top:330px">Overlay just <u>shows</u> the preview. The window moves when you let go.</div>
+<div class="note sticky" data-point=".green" style="left:-36px;top:200px">Green boxes = plain C++. The only part that could ever be ported.</div>
+<div class="note pink" data-point="#b-overlay" style="right:-20px;top:330px">Overlay just <u>shows</u> the preview. The window moves on release.</div>
 </div>
 
 <h2 id="gotchas">3 · Things that bite</h2>
 <div class="card">
 <ul>
-<li><b>No live snapping during the drag</b> unless we inject a DLL into every app (AV hates it). So we preview while you drag and apply on drop, the same way FancyZones does.</li>
+<li><b>No live snapping during the drag</b> unless we inject a DLL into every app (AV hates it). So the overlay previews during the drag and the move is applied on drop, the same way FancyZones does.</li>
 <li><b>Admin windows</b> (Task Manager etc.) can't be moved by a normal-rights app. Option: "run elevated" setting.</li>
 <li><b>Invisible 7px borders</b> on Win10/11. Use <code>DWMWA_EXTENDED_FRAME_BOUNDS</code> so the <i>visible</i> edge lines up.</li>
 <li><b>Windows' own Snap</b> kicks in at screen edges and fights us. Suggest turning it off, or just live alongside it.</li>
@@ -127,7 +127,7 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
 <svg viewBox="0 0 400 220" width="100%"><rect x="20" y="6" width="360" height="208" fill="#fff" stroke="#222"/><rect x="20" y="6" width="360" height="24" fill="#ddd" stroke="#222"/><text x="28" y="23" font-size="12">WindowTamer settings</text><g font-size="12"><text x="32" y="56">☑ Start with Windows</text><text x="32" y="80">☐ Overlay only while Shift held</text><text x="32" y="106">Edge threshold   [ 16 ] px</text><text x="32" y="130">Icon radius      [ 32 ] px</text><text x="32" y="154">Opacity  ▬▬▬▬●▬▬▬  40%</text><text x="32" y="178">Hotkey modifier  [ Win ▾ ]</text><text x="250" y="204">[OK] [Cancel]</text></g></svg></div>
 </div>
 
-<h2 id="order">5 · Order of work (after your OK)</h2>
+<h2 id="order">5 · Order of work</h2>
 <div class="card">
 <ol>
 <li>Swap the repo to a VS2022 MFC solution (static MFC, <code>/MT</code>), tray + hook only. Check the exe is under 5 MB.</li>
@@ -138,7 +138,6 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
 <li>Edit mode.</li>
 <li>Settings dialog, autostart, icon.</li>
 </ol>
-<div class="note pink" data-point="#order ol li:first-child" style="right:-24px;top:-26px">The repo still has the C# skeleton. Delete it when we start step 1?</div>
 </div>
 
 </main><script>
