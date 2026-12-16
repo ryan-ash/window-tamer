@@ -39,8 +39,12 @@ b{color:#fff}li{margin:4px 0;transition:color .15s}li:hover{color:#fff}
 #tip{position:fixed;pointer-events:none;z-index:30;background:#000;border:1px solid var(--neon);color:var(--neon);padding:6px 10px;font-size:13px;max-width:260px;display:none}
 #ptr{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:9}
 @media(max-width:800px){.grid2{grid-template-columns:1fr}.note{position:static;display:inline-block;margin:6px}main{padding:90px 40px}}
+#ver{position:fixed;top:12px;right:16px;z-index:21;background:#0d0d0fee;border:1px solid #ff2e88;box-shadow:0 0 14px #ff2e8833;font-size:13px;padding:6px 10px}
+#ver a{color:#aaa;text-decoration:none;margin:0 5px}#ver a:hover{color:#fff}#ver a.cur{color:#ff2e88;font-weight:bold}#ver span{color:#666}
+td.ok{color:#39ff14}td.no{color:#ff2e88}.chip{display:inline-block;background:#39ff14;color:#000;font-weight:bold;padding:1px 9px;margin:2px 4px 2px 10px;clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,6px 100%,0 50%)}
+ul.stretch li::marker{content:"★ ";color:#ffb000}
 </style>
-</head><body><div class="haz l"></div><div class="haz r"></div><nav id="toc" class="closed"><button>☰ CONTENTS</button><ol><li><a href="#ui">Diamond UI</a></li><li><a href="#pages">Pages</a></li><li><a href="#overlay">Overlay fixes</a></li><li><a href="#order">Order of work</a></li></ol></nav><div id="tip"></div><svg id="ptr"></svg><main>
+</head><body><div id="ver"><span>plan</span><a href="plan-v1.html" title="first plan: stack, architecture, screens" class="">v1</a><a href="plan-v2.html" title="diamond UI, settings, colours" class="cur">v2</a><a href="plan-v3.html" title="status, stretch goals, distribution" class="">v3</a></div><div class="haz l"></div><div class="haz r"></div><nav id="toc" class="closed"><button>☰ CONTENTS</button><ol><li><a href="#ui">Diamond UI</a></li><li><a href="#pages">Pages</a></li><li><a href="#overlay">Overlay fixes</a></li><li><a href="#order">Order of work</a></li></ol></nav><div id="tip"></div><svg id="ptr"></svg><main>
 <h1>WindowTamer v2</h1>
 <div class="sub">everything behind the tray icon becomes diamonds · proper settings · cleaner overlay</div>
 
