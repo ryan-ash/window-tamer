@@ -47,7 +47,7 @@ void COverlayWnd::Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius,
     pick_ = pick;
     hoverMon_ = hoverZone_ = -1;
     hoverRuler_ = dragRuler_ = {};
-    dragging_ = hoverClose_ = false;
+    dragging_ = hoverClose_ = hoverEdit_ = false;
 
     // Drag mode lets every click through; edit and pick modes take mouse + keyboard.
     if (edit || pick) ModifyStyleEx(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, 0);
@@ -128,6 +128,13 @@ CRect COverlayWnd::CloseButtonRect() const {
     return CRect(wa.right - kCloseSize - 16, wa.top + 16, wa.right - 16, wa.top + 16 + kCloseSize);
 }
 
+CRect COverlayWnd::EditButtonRect() const {
+    if (!pick_) return {};
+    CRect c = CloseButtonRect();
+    c.OffsetRect(-(kCloseSize + 12), 0);
+    return c;
+}
+
 COverlayWnd::RulerHit COverlayWnd::HitRuler(CPoint p) const {
     RulerHit best;
     int bestD = kRulerGrab + 1;
@@ -161,10 +168,12 @@ void COverlayWnd::UpdateHover(CPoint p) {
     }
     RulerHit ruler = edit_ ? HitRuler(p) : RulerHit{};
     bool close = CloseButtonRect().PtInRect(p) != FALSE;
+    bool editBtn = EditButtonRect().PtInRect(p) != FALSE;
+    if (close || editBtn) mon = zone = -1;   // over a corner button: no zone under it
 
     if (mon != hoverMon_ || zone != hoverZone_ || ruler.monitor != hoverRuler_.monitor ||
-        ruler.vertical != hoverRuler_.vertical || ruler.value != hoverRuler_.value || close != hoverClose_) {
-        hoverMon_ = mon; hoverZone_ = zone; hoverRuler_ = ruler; hoverClose_ = close;
+        ruler.vertical != hoverRuler_.vertical || ruler.value != hoverRuler_.value || close != hoverClose_ || editBtn != hoverEdit_) {
+        hoverMon_ = mon; hoverZone_ = zone; hoverRuler_ = ruler; hoverClose_ = close; hoverEdit_ = editBtn;
         Render();
     }
 }
@@ -188,6 +197,10 @@ void COverlayWnd::OnLButtonDown(UINT, CPoint pt) {
     CPoint p = ToScreen(pt);
     if (CloseButtonRect().PtInRect(p)) {
         if (notify_) notify_->PostMessage(WM_OVERLAY_CLOSE);
+        return;
+    }
+    if (EditButtonRect().PtInRect(p)) {
+        if (notify_) notify_->PostMessage(WM_OVERLAY_TOEDIT);
         return;
     }
     if (pick_) {   // click anywhere = pick the highlighted zone
@@ -218,7 +231,7 @@ BOOL COverlayWnd::OnSetCursor(CWnd* wnd, UINT hit, UINT msg) {
     if (edit_ || pick_) {
         const RulerHit& r = dragging_ ? dragRuler_ : hoverRuler_;
         LPCWSTR cur = r.monitor >= 0 && !hoverClose_ ? (r.vertical ? IDC_SIZEWE : IDC_SIZENS)
-                    : hoverClose_ ? IDC_HAND : IDC_ARROW;
+                    : hoverClose_ || hoverEdit_ ? IDC_HAND : IDC_ARROW;
         ::SetCursor(::LoadCursorW(nullptr, cur));
         return TRUE;
     }
@@ -324,6 +337,21 @@ void COverlayWnd::DrawEditExtras(Graphics& g) {
         const REAL k = REAL(c.Width()) * 0.3f;
         g.DrawLine(&x, c.left + k, c.top + k, c.right - k, c.bottom - k);
         g.DrawLine(&x, c.right - k, c.top + k, c.left + k, c.bottom - k);
+    }
+    // Picker: pencil button next to it, switches to zone editing.
+    if (pick_) {
+        CRect c = EditButtonRect();
+        c.OffsetRect(-o.TopLeft());
+        SolidBrush bg(hoverEdit_ ? theme::CloseBgHover : theme::CloseBg);
+        g.FillEllipse(&bg, REAL(c.left), REAL(c.top), REAL(c.Width()), REAL(c.Height()));
+        const Color& col = hoverEdit_ ? theme::Text : theme::CloseX;
+        const REAL cx = REAL(c.CenterPoint().x), cy = REAL(c.CenterPoint().y), s = REAL(c.Width()) / 48;
+        Pen body(col, 5.0f * s);
+        body.SetStartCap(LineCapFlat);
+        g.DrawLine(&body, cx + 8 * s, cy - 8 * s, cx - 4 * s, cy + 4 * s);
+        SolidBrush tip(col);
+        PointF t[3] = { {cx - 5.5f * s, cy + 0.5f * s}, {cx - 0.5f * s, cy + 5.5f * s}, {cx - 9 * s, cy + 9 * s} };
+        g.FillPolygon(&tip, t, 3);
     }
 
     // While dragging a ruler: size of every zone touching it, stacked per corner.
