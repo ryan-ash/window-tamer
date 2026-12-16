@@ -314,17 +314,20 @@ void COverlayWnd::DrawEditExtras(Graphics& g) {
         SolidBrush text(theme::Text), shade(theme::LabelBg), fill(theme::Accent);
         PointF at(REAL(wa.left - o.left + 20), REAL(wa.bottom - o.top - 36));
         RectF b1, b2;
-        g.MeasureString(before, -1, &font, at, &b1);
+        // typographic format: no extra padding around the text, so the icon sits right after it
+        StringFormat tf(StringFormat::GenericTypographic());
+        tf.SetFormatFlags(tf.GetFormatFlags() | StringFormatFlagsMeasureTrailingSpaces);
+        g.MeasureString(before, -1, &font, at, &tf, &b1);
         // the zone itself as a mini monitor with its area filled, in place of its name
-        const REAL iw = 26, ih = 17, ix = b1.GetRight() + 4, iy = b1.Y + (b1.Height - ih) / 2;
-        PointF at2(ix + iw + 2, at.Y);
-        g.MeasureString(after, -1, &font, at2, &b2);
+        const REAL iw = 26, ih = 17, ix = b1.GetRight() + 6, iy = b1.Y + (b1.Height - ih) / 2;
+        PointF at2(ix + iw + 1, at.Y);
+        g.MeasureString(after, -1, &font, at2, &tf, &b2);
         g.FillRectangle(&shade, b1.X - 6, b1.Y - 3, b2.GetRight() - b1.X + 12, b1.Height + 6);
-        g.DrawString(before, -1, &font, at, &text);
+        g.DrawString(before, -1, &font, at, &tf, &text);
         g.FillRectangle(&fill, REAL(ix + z.bounds.x * iw), REAL(iy + z.bounds.y * ih), REAL(z.bounds.w * iw), REAL(z.bounds.h * ih));
         Pen frame(theme::Text, 1.5f);
         g.DrawRectangle(&frame, ix, iy, iw, ih);
-        g.DrawString(after, -1, &font, at2, &text);
+        g.DrawString(after, -1, &font, at2, &tf, &text);
     }
 
     // Close button: half-transparent X.
