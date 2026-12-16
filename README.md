@@ -1,29 +1,35 @@
 # WindowTamer
 
-Tray app for Windows 10/11 that adds custom snap zones. Drag or resize any window and a dark overlay shows the zones:
+**What it is:** a small Windows 10/11 tray app for arranging windows into zones on your screen.
 
-- drop the window on a zone's rhombus to fill that zone (the middle one maximizes)
-- bring an edge near a zone line to snap to it; when resizing only the dragged edge snaps
-- press a zone's hotkey mid-drag (default numpad 1-9) to fill it
-- **Ctrl+Win+X** opens the zone picker for the focused window, no dragging needed
-- **Edit zones** (tray menu): drag lines to resize zones, hover a zone and press keys to bind a hotkey
+**What it's for:** Windows' own snapping only does halves and quarters at the screen edges. WindowTamer lets you split each monitor however you like and drop any window into a zone, using the mouse or a key.
 
-Single exe (~2.7 MB), static MFC + CRT, nothing to install.
+## How to use it
 
-## Build
+Run `WindowTamer.exe`. Nothing needs installing. It lives in the tray.
 
-Needs Visual Studio 2026 with the C++ desktop workload and the **C++ MFC** component.
+- **Drag a window.** A dark overlay shows your zones. Drop the window on a zone's diamond icon and it fills that zone. The middle one maximizes it.
+- **Snap to edges.** Bring a window edge near a zone line and it lines up. When you resize, only the edge you're dragging snaps.
+- **Use keys while dragging.** Press a zone's key and the window fills that zone when you let go. By default the keys are laid out like the keyboard: Q W E / A S D / Z X C, where S is the bottom half and X is fullscreen.
+- **No dragging needed.** Press **Ctrl+Win+X** and pick a zone for the active window, with a click or its key. Esc cancels.
+- **Change the zones.** Click the tray icon, then the pencil. Drag the lines to resize zones. Hover a zone and press a key to give it a shortcut. Esc closes edit mode, and changes save as you go.
+- **Settings** (the gear): turn snapping on or off, start with Windows, change any shortcut, and pick colours and overlay opacity.
+
+Your layout is saved in `%APPDATA%\WindowTamer\layout.txt` and your settings in `HKCU\Software\WindowTamer`.
+
+## Download
+
+Grab `WindowTamer.exe` from the [Releases](../../releases) page. It's a single 2.7 MB file.
+
+## Build from source
+
+You need Visual Studio 2026 with the C++ desktop workload and the **C++ MFC** component.
 
 ```
 build.cmd          :: -> build\Release\WindowTamer.exe
-tests\build.cmd    :: core snap/layout tests (no MFC needed)
+tests\build.cmd    :: zone / snapping tests
 ```
 
-Layout is saved to `%APPDATA%\WindowTamer\layout.txt`; the picker shortcut to `HKCU\Software\WindowTamer`.
-
-## Layout
-
-- `src/core` – plain C++ zone model + snap logic (no Win32), covered by `tests/`
-- `src/app` – MFC tray app: hooks, overlay, tray menu, edit mode, picker
-- `tools/make_icon.py` – generates `res/WindowTamer.ico`
-- `docs/plan.html` – the original plan
+- `src/core`: zone model and snapping logic in plain C++, covered by `tests/`
+- `src/app`: the tray app (Win32/MFC): window hooks, overlay, menus, settings
+- `docs/plan.html`: design notes and roadmap, versioned (v1 → v3)
