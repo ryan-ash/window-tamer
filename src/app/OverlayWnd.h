@@ -28,6 +28,7 @@ public:
     void ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window);
     void HidePick();
     bool IsPicking() const { return pick_; }
+    void SetPickerText(const std::wstring& t) { pickerText_ = t; }
     // Zone currently highlighted under the cursor (-1 if none).
     int HoverMonitor() const { return hoverMon_; }
     int HoverZone() const { return hoverZone_; }
@@ -66,6 +67,7 @@ private:
 
     bool edit_ = false;
     bool pick_ = false;
+    std::wstring pickerText_;   // picker shortcut, shown in the key bar
     int hoverMon_ = -1, hoverZone_ = -1;
     RulerHit hoverRuler_, dragRuler_;
     bool dragging_ = false;

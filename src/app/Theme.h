@@ -6,10 +6,19 @@ using Gdiplus::Color;
 inline const Color Dim           {175,  10,  10,  14};  // screen tint
 inline const Color Guide         {150, 120, 120, 130};  // zone edges
 inline const Color Ruler         {230, 190, 190, 200};  // draggable lines in edit mode
-inline const Color Accent        {255,  57, 255,  20};  // #39ff14: active line / zone / rhombus
-inline const Color ZoneHighlight { 60,  57, 255,  20};
-inline const Color TargetFrame   {255,   0, 170, 190};  // dark cyan: the window being placed
-inline const Color ZoneHover     { 35,  57, 255,  20};
+// User-customizable (Settings > colours). Accent = hover / selection colour.
+inline const Gdiplus::ARGB DefaultAccent = 0xFF39FF14;   // #39ff14
+inline const Gdiplus::ARGB DefaultFrame  = 0xFF00AABE;   // dark cyan: the window being placed
+inline Color Accent        {DefaultAccent};
+inline Color ZoneHighlight { 60,  57, 255,  20};
+inline Color TargetFrame   {DefaultFrame};
+inline Color ZoneHover     { 35,  57, 255,  20};
+inline void SetAccent(Gdiplus::ARGB c) {
+    Accent = Color(c);
+    ZoneHighlight = Color(60, Accent.GetR(), Accent.GetG(), Accent.GetB());
+    ZoneHover = Color(35, Accent.GetR(), Accent.GetG(), Accent.GetB());
+}
+inline void SetFrame(Gdiplus::ARGB c) { TargetFrame = Color(c); }
 inline const Color IconFill      {220,  28,  28,  34};
 inline const Color IconFillHover {240,  40,  48,  40};
 inline const Color IconBorder    {255, 200, 200, 210};
@@ -26,5 +35,7 @@ inline const Color MenuButton    {245,  30,  30,  36};
 inline const Color MenuButtonHot {255,  48,  52,  48};
 inline const Color MenuBorder    {255, 110, 110, 120};
 inline const Color MenuGlyph     {255, 220, 220, 225};
-inline const Color MenuShadow    { 90,   0,   0,   0};
+inline const Color MenuShadow    {170,   0,   0,   0};  // centre of the soft glow behind buttons
+inline const Color MenuSlot      { 90,  30,  30,  36};  // empty lattice slot
+inline const Color MenuContainer {120, 110, 110, 120};  // big diamond around a page
 }

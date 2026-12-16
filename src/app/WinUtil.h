@@ -16,7 +16,7 @@ wt::Rect VisibleFrame(HWND hwnd);
 void MoveVisibleFrameTo(HWND hwnd, const wt::Rect& frame);
 
 // Put a window into a zone: resize to it, or maximize on that monitor for a fullscreen zone.
-// Fullscreen on an already-maximized window restores it instead. estoreFrame (visible frame)
+// Fullscreen on an already-maximized window restores it instead. restoreFrame (visible frame)
 // = where restore should go back to, e.g. where a drag started.
 void ApplyZone(HWND hwnd, const wt::MonitorLayout& m, const wt::Zone& z, const wt::Rect* restoreFrame = nullptr);
 
@@ -43,6 +43,10 @@ void EnableDarkMenus();
 // Zone-picker shortcut, HKCU\Software\WindowTamer (default Ctrl+Win+X).
 wt::Hotkey LoadPickerHotkey();
 void SavePickerHotkey(const wt::Hotkey& hk);
+
+// Colours (ARGB) in HKCU\Software\WindowTamer.
+unsigned LoadColor(const wchar_t* name, unsigned fallback);
+void SaveColor(const wchar_t* name, unsigned argb);
 
 // %APPDATA%\WindowTamer\layout.txt
 std::wstring LoadLayoutText();

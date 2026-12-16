@@ -213,4 +213,16 @@ void SavePickerHotkey(const wt::Hotkey& hk) {
     ::RegSetKeyValueW(HKEY_CURRENT_USER, kAppKey, L"PickerHotkey", REG_DWORD, &v, sizeof v);
 }
 
+unsigned LoadColor(const wchar_t* name, unsigned fallback) {
+    DWORD v = 0, size = sizeof v;
+    if (::RegGetValueW(HKEY_CURRENT_USER, kAppKey, name, RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS)
+        return v | 0xFF000000u;
+    return fallback;
+}
+
+void SaveColor(const wchar_t* name, unsigned argb) {
+    DWORD v = argb;
+    ::RegSetKeyValueW(HKEY_CURRENT_USER, kAppKey, name, REG_DWORD, &v, sizeof v);
+}
+
 } // namespace winutil

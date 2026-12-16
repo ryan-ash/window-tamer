@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>WindowTamer — plan v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Permanent+Marker&family=JetBrains+Mono&family=Share+Tech+Mono&family=Rubik+Glitch&display=swap" rel="stylesheet">
+<style>
+:root{--neon:#39ff14;--hot:#ff2e88;--amber:#ffb000}
+body{margin:0;background:#0d0d0f;color:#d8d8d8;font:16px/1.55 'Share Tech Mono',monospace;
+ background-image:radial-gradient(circle at var(--mx,50%) var(--my,30%),#39ff141c,transparent 320px),
+ repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 3px),
+ linear-gradient(#1a1a1d 1px,transparent 1px),linear-gradient(90deg,#1a1a1d 1px,transparent 1px);
+ background-size:auto,auto,32px 32px,32px 32px}
+.haz{position:fixed;top:0;bottom:0;width:18px;z-index:5;opacity:.85;background:repeating-linear-gradient(45deg,var(--amber) 0 14px,#111 14px 28px)}.haz.l{left:0}.haz.r{right:0}
+main{max-width:1060px;margin:0 auto;padding:110px 70px 100px}
+h1{font-family:'Rubik Glitch','Permanent Marker';font-size:68px;margin:0;color:#fff;text-shadow:3px 0 var(--hot),-3px 0 #00e5ff;transform:rotate(-1.5deg)}
+h2{font-family:'Permanent Marker';font-size:30px;margin:64px 0 12px;color:var(--neon);scroll-margin-top:80px}
+h2:before{content:"// ";color:#555}
+.sub{font-family:Caveat;font-size:26px;color:#aaa}
+.card{position:relative;background:#16161a;border:1px solid #333;border-left:4px solid var(--neon);border-radius:2px;box-shadow:8px 8px 0 #000;padding:18px;margin:18px 0;transition:transform .15s,box-shadow .2s}
+.card:hover{box-shadow:0 0 24px #39ff1433,8px 8px 0 #000}
+.note{position:absolute;font-family:Caveat;font-size:22px;line-height:1.15;padding:8px 12px;max-width:240px;z-index:3;cursor:help;transition:transform .2s}
+.note:hover{transform:rotate(0) scale(1.08)!important;z-index:10}
+.sticky{background:#fff27a;color:#222;box-shadow:3px 4px 10px #000a;transform:rotate(2.5deg)}
+.pink{background:#ff7fb6;color:#222;transform:rotate(-3deg);box-shadow:3px 4px 10px #000a}
+.graf{font-family:'Permanent Marker';color:var(--hot);font-size:26px;transform:rotate(-6deg);text-shadow:0 0 10px #ff2e88aa}
+.scrib{color:#7fb3ff;transform:rotate(-2deg)}
+svg text{font-family:'JetBrains Mono',monospace}.hand{font-family:Caveat!important}
+.arch g.box{cursor:pointer;transition:opacity .2s,filter .15s}.arch g.box:hover{filter:drop-shadow(0 0 8px #39ff14)}.arch .dim{opacity:.2}
+.arch g.hand{fill:#7fb3ff}.arch .wires{stroke:#aaa}.arch marker path{fill:#aaa}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #3a3a3a;padding:6px 10px;text-align:left}
+th{background:#222;color:var(--amber)}tr:hover td{background:#39ff140d}
+code{background:#000;color:var(--neon);padding:1px 5px;border:1px solid #333}
+b{color:#fff}li{margin:4px 0;transition:color .15s}li:hover{color:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.glow{outline:2px solid var(--hot);outline-offset:4px;filter:drop-shadow(0 0 10px #ff2e88)}
+#toc{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;background:#0d0d0fee;border:1px solid var(--neon);box-shadow:0 0 18px #39ff1433;backdrop-filter:blur(6px);font-size:14px;min-width:300px}
+#toc button{all:unset;cursor:pointer;display:block;padding:8px 14px;color:var(--neon);width:100%;box-sizing:border-box}
+#toc button:after{content:"▾";float:right}#toc.closed button:after{content:"▸"}
+#toc ol{margin:0;padding:4px 14px 10px 36px}#toc.closed ol{display:none}
+#toc a{color:#ccc;text-decoration:none}#toc a:hover,#toc a.on{color:var(--hot)}
+#tip{position:fixed;pointer-events:none;z-index:30;background:#000;border:1px solid var(--neon);color:var(--neon);padding:6px 10px;font-size:13px;max-width:260px;display:none}
+#ptr{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:9}
+@media(max-width:800px){.grid2{grid-template-columns:1fr}.note{position:static;display:inline-block;margin:6px}main{padding:90px 40px}}
+</style>
+</head><body><div class="haz l"></div><div class="haz r"></div><nav id="toc" class="closed"><button>☰ CONTENTS</button><ol><li><a href="#ui">Diamond UI</a></li><li><a href="#pages">Pages</a></li><li><a href="#overlay">Overlay fixes</a></li><li><a href="#order">Order of work</a></li></ol></nav><div id="tip"></div><svg id="ptr"></svg><main>
+<h1>WindowTamer v2</h1>
+<div class="sub">everything behind the tray icon becomes diamonds · proper settings · cleaner overlay</div>
+
+<h2 id="ui">1 · Diamond UI everywhere</h2>
+<div class="card">
+<svg viewBox="0 0 1000 380" width="100%">
+<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter></defs>
+<g transform="translate(170,190)">
+ <text x="0" y="-150" text-anchor="middle" fill="#7fb3ff" class="hand" font-size="24">main (tray click)</text>
+ <g fill="#000" opacity=".8" filter="url(#glow)"><path d="M-84 -26l26-26 26 26-26 26z"/><path d="M-56 2l26-26 26 26-26 26z"/><path d="M-28 -26l26-26 26 26-26 26z"/><path d="M0 2l26-26 26 26-26 26z"/></g>
+ <g stroke="#bbb" stroke-width="2" fill="#1e1e24"><path d="M-84 -26l26-26 26 26-26 26z" stroke="#39ff14"/><path d="M-56 2l26-26 26 26-26 26z"/><path d="M-28 -26l26-26 26 26-26 26z"/><path d="M0 2l26-26 26 26-26 26z"/></g>
+ <g fill="#ddd" font-size="11" text-anchor="middle"><text x="-58" y="-22">▦</text><text x="-30" y="6">⚙</text><text x="-2" y="-22">✎</text><text x="26" y="6">✕</text></g>
+ <line x1="-16" y1="90" x2="-16" y2="130" stroke="#ff2e88" stroke-dasharray="4 4"/><text x="-16" y="150" text-anchor="middle" fill="#ff2e88" font-size="13">mouse x = centre</text>
+</g>
+<g transform="translate(560,190)">
+ <text x="0" y="-160" text-anchor="middle" fill="#7fb3ff" class="hand" font-size="24">settings = diamond of diamonds</text>
+ <path d="M0 -140L140 0 0 140 -140 0z" fill="none" stroke="#39ff14" stroke-opacity=".5" stroke-width="2"/>
+ <g fill="#000" opacity=".8" filter="url(#glow)"><path d="M0 -100l30 30-30 30-30-30z"/><path d="M-34 -36l30 30-30 30-30-30z"/><path d="M34 -36l30 30-30 30-30-30z"/><path d="M-68 -2l30 30-30 30-30-30z"/><path d="M68 -2l30 30-30 30-30-30z"/><path d="M0 32l30 30-30 30-30-30z"/></g>
+ <g stroke="#bbb" stroke-width="2" fill="#1e1e24"><path d="M0 -100l30 30-30 30-30-30z"/><path d="M-34 -36l30 30-30 30-30-30z"/><path d="M34 -36l30 30-30 30-30-30z"/><path d="M-68 -2l30 30-30 30-30-30z" fill="#39ff14"/><path d="M68 -2l30 30-30 30-30-30z" fill="#00aabe"/><path d="M0 32l30 30-30 30-30-30z"/></g>
+ <g fill="#ddd" font-size="12" text-anchor="middle"><text x="0" y="-66">⏻</text><text x="-34" y="-2">⟳</text><text x="34" y="-2">⌨</text><text x="0" y="66">↩</text></g>
+</g>
+<g class="hand" font-size="19" fill="#aaa"><text x="690" y="70">snapping on/off</text><text x="380" y="150">start with Windows</text><text x="700" y="150">shortcuts →</text><text x="340" y="230">accent colour</text><text x="740" y="240">frame colour</text><text x="600" y="345">back</text></g>
+</svg>
+<div class="note sticky" style="right:-20px;top:-26px">No rectangles: every page is a big diamond with smaller diamond buttons inside it.</div>
+<div class="note pink" style="left:-24px;bottom:-18px">Each diamond gets a soft black glow behind it.</div>
+</div>
+
+<h2 id="pages">2 · Pages</h2>
+<div class="card">
+<table>
+<tr><th>page</th><th>inside</th></tr>
+<tr><td>Main</td><td>zone picker · settings · edit zones · exit (zig-zag, centred on the mouse)</td></tr>
+<tr><td>Settings</td><td>snapping on/off · start with Windows · shortcuts → · accent colour → · frame colour → · back</td></tr>
+<tr><td>Shortcuts</td><td>one diamond per zone (mini-map + key) and one for the picker. Click → it listens, press a combo. Del clears, Esc cancels. Applies to that zone on every monitor.</td></tr>
+<tr><td>Colour</td><td>a diamond palette (hue across, brightness down) + a row of preset diamonds + reset. Live preview.</td></tr>
+</table>
+<div class="note scrib" style="right:10px;bottom:-24px">captions = glowing text, no boxes</div>
+</div>
+
+<h2 id="overlay">3 · Overlay fixes</h2>
+<div class="card">
+<ul>
+<li><b>Window frame inside the window:</b> the cyan frame sits just inside the window's edges, in the picker and during drags.</li>
+<li><b>Status bar:</b> only the real keys, e.g. <code>Esc</code> cancel · <code>Enter</code> pick · <code>Ctrl+Win+X</code> close. No sentences.</li>
+<li><b>Colours</b> come from settings (accent = hover/selection, frame = cyan by default), saved in the registry.</li>
+</ul>
+</div>
+
+<h2 id="order">4 · Order of work</h2>
+<div class="card">
+<ol>
+<li>Diamond page engine: lattice layout, nested container diamond, glow, hover captions, fades between pages. Replaces the old menu + key-capture popup.</li>
+<li>Main page, centred on the mouse.</li>
+<li>Settings + shortcuts + colour pages.</li>
+<li>Overlay: inner frame, hotkey-only status bar, colours from settings.</li>
+<li>Test on the desktop, leave it running, push to GitHub.</li>
+</ol>
+</div>
+
+</main><script>
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const toc=$('#toc');toc.querySelector('button').onclick=()=>toc.classList.toggle('closed');
+$$('#toc a').forEach(a=>a.onclick=e=>{e.preventDefault();$(a.getAttribute('href')).scrollIntoView({behavior:'smooth'});});
+const secs=$$('h2[id]'),ptr=$('#ptr'),tip=$('#tip');
+addEventListener('scroll',()=>{let cur=secs[0];secs.forEach(h=>{if(h.getBoundingClientRect().top<160)cur=h});
+ $$('#toc a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')=='#'+cur.id));ptr.innerHTML='';},{passive:true});
+addEventListener('mousemove',e=>{document.body.style.setProperty('--mx',e.clientX+'px');document.body.style.setProperty('--my',e.clientY+'px');
+ if(tip.style.display=='block'){tip.style.left=e.clientX+16+'px';tip.style.top=e.clientY+16+'px';}});
+$$('.card').forEach(c=>{c.onmousemove=e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
+ c.style.transform=`perspective(900px) rotateY(${x*3}deg) rotateX(${-y*3}deg)`};c.onmouseleave=()=>c.style.transform='';});
+const boxes=$$('.arch g.box');
+boxes.forEach(b=>{b.onmouseenter=()=>{const keep=[b.dataset.key,...b.dataset.links.split(' ')];
+  boxes.forEach(o=>o.classList.toggle('dim',!keep.includes(o.dataset.key)));tip.textContent=b.dataset.tip;tip.style.display='block'};
+ b.onmouseleave=()=>{boxes.forEach(o=>o.classList.remove('dim'));tip.style.display='none'};});
+$$('.note[data-point]').forEach(n=>{n.onmouseenter=()=>{const tg=$$(n.dataset.point);tg.forEach(t=>t.classList.add('glow'));
+  const a=n.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;
+  ptr.innerHTML=tg.map(t=>{const b=t.getBoundingClientRect(),bx=b.left+b.width/2,by=b.top+b.height/2;
+  return `<path d="M${ax} ${ay} Q${(ax+bx)/2} ${Math.min(ay,by)-80} ${bx} ${by}" stroke="#ff2e88" stroke-width="3" fill="none" stroke-dasharray="8 6"><animate attributeName="stroke-dashoffset" from="28" to="0" dur=".6s" repeatCount="indefinite"/></path><circle cx="${bx}" cy="${by}" r="6" fill="#ff2e88"/>`}).join('')};
+ n.onmouseleave=()=>{$$('.glow').forEach(t=>t.classList.remove('glow'));ptr.innerHTML=''};});
+</script>
+</body></html>

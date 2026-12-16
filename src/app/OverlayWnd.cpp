@@ -284,17 +284,34 @@ void COverlayWnd::DrawEditExtras(Graphics& g) {
     const CRect& o = frameRect_;
     FontFamily ff(L"Segoe UI");
 
-    // Hint in the bottom-left of the primary monitor.
+    // Key bar in the bottom-left of the primary monitor: just the keys and what they do.
     {
         const wt::Rect& wa = (*layouts_)[0].workArea;
-        Font font(&ff, 15, FontStyleRegular, UnitPixel);
-        SolidBrush text(theme::Text);
-        const wchar_t* hint = pick_
-            ? L"PICK A ZONE  \x2022  click it or press its key  \x2022  Esc / X / the shortcut again cancels"
-            : L"EDIT MODE  \x2022  drag lines to resize zones  \x2022  hover a zone + press keys to bind  "
-              L"\x2022  Del clears  \x2022  click edit again to apply";
-        g.DrawString(hint,
-                     -1, &font, PointF(REAL(wa.left - o.left + 20), REAL(wa.bottom - o.top - 34)), &text);
+        std::vector<std::pair<std::wstring, std::wstring>> keys;
+        if (pick_) {
+            keys = { { L"Click / zone key", L"place" }, { L"Enter", L"hovered zone" }, { L"Esc", L"cancel" } };
+            if (!pickerText_.empty()) keys.push_back({ pickerText_, L"cancel" });
+        } else {
+            keys = { { L"Drag line", L"resize" }, { L"Hover + keys", L"bind" }, { L"Del", L"clear" },
+                     { L"Esc", L"discard" }, { L"Edit button", L"apply" } };
+        }
+        Font keyFont(&ff, 13, FontStyleBold, UnitPixel), textFont(&ff, 13, FontStyleRegular, UnitPixel);
+        SolidBrush keyText(theme::Background), keyBg(theme::Accent), text(theme::Text), shade(theme::LabelBg);
+        REAL x = REAL(wa.left - o.left + 20), y = REAL(wa.bottom - o.top - 36);
+        for (const auto& [key, what] : keys) {
+            RectF kb, tb;
+            g.MeasureString(key.c_str(), -1, &keyFont, PointF(x, y), &kb);
+            g.MeasureString(what.c_str(), -1, &textFont, PointF(x, y), &tb);
+            // key chip as a flattened diamond-ended pill
+            REAL h = kb.Height + 4, l = x, r = x + kb.Width + 10, cy = y + kb.Height / 2;
+            PointF chip[6] = { {l, cy}, {l + 6, cy - h / 2}, {r + 6, cy - h / 2}, {r + 12, cy}, {r + 6, cy + h / 2}, {l + 6, cy + h / 2} };
+            g.FillPolygon(&keyBg, chip, 6);
+            g.DrawString(key.c_str(), -1, &keyFont, PointF(x + 6, y), &keyText);
+            REAL tx = r + 16;
+            g.FillRectangle(&shade, tx - 2, y, tb.Width + 4, tb.Height);
+            g.DrawString(what.c_str(), -1, &textFont, PointF(tx, y), &text);
+            x = tx + tb.Width + 22;
+        }
     }
 
     // Close button: half-transparent X.
@@ -418,10 +435,10 @@ void COverlayWnd::Render() {
             ghost.SetDashStyle(DashStyleDash);
             g.DrawRectangle(&ghost, Local(snap_.target, o));
         }
-        if (target_ && !edit_) {   // the window we're placing, in dark cyan
-            Pen frame(theme::TargetFrame, 3.0f);
+        if (target_ && !edit_) {   // the window we're placing (frame colour, default dark cyan)
+            Pen frame(theme::TargetFrame, 3.0f);   // drawn just inside the window's edges
             RectF r = Local(*target_, o);
-            r.Inflate(1.5f, 1.5f);
+            r.Inflate(-1.5f, -1.5f);
             g.DrawRectangle(&frame, r);
         }
         if (edit_ || pick_) DrawEditExtras(g);

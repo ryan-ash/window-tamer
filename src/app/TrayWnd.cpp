@@ -2,6 +2,7 @@
 #include "TrayWnd.h"
 #include "WinUtil.h"
 #include "resource.h"
+#include "Theme.h"
 
 namespace {
 constexpr UINT_PTR kDragTimer = 1;
@@ -32,7 +33,9 @@ BEGIN_MESSAGE_MAP(CTrayWnd, CFrameWnd)
     ON_MESSAGE(WM_TRAYMENU_COMMAND, &CTrayWnd::OnMenuCommand)
     ON_MESSAGE(WM_OVERLAY_CLOSE, &CTrayWnd::OnOverlayClose)
     ON_MESSAGE(WM_OVERLAY_PICK, &CTrayWnd::OnPick)
-    ON_MESSAGE(WM_KEYCAPTURE_DONE, &CTrayWnd::OnKeyCaptured)
+    ON_MESSAGE(WM_TRAYMENU_SHORTCUT, &CTrayWnd::OnMenuShortcut)
+    ON_MESSAGE(WM_TRAYMENU_LISTEN, &CTrayWnd::OnMenuListen)
+    ON_MESSAGE(WM_TRAYMENU_COLOR, &CTrayWnd::OnMenuColor)
     ON_REGISTERED_MESSAGE(WM_TASKBARCREATED, &CTrayWnd::OnTaskbarCreated)
 END_MESSAGE_MAP()
 
@@ -50,12 +53,15 @@ int CTrayWnd::OnCreate(LPCREATESTRUCT cs) {
     savedText_ = winutil::LoadLayoutText();
     overlay_.Create(this);
     menu_.Create(this);
-    capture_.Create(this);
     pickerHotkey_ = winutil::LoadPickerHotkey();
+    accent_ = winutil::LoadColor(L"AccentColor", theme::DefaultAccent);
+    frame_ = winutil::LoadColor(L"FrameColor", theme::DefaultFrame);
+    theme::SetAccent(accent_);
+    theme::SetFrame(frame_);
     RebuildLayouts();
     RegisterHotkeys();
     AddTrayIcon();
-    menu_.SetPickerShortcut(winutil::FormatHotkey(pickerHotkey_));
+    RefreshMenu();
     if (!RegisterPicker()) Notify(L"The zone picker shortcut is taken by another app. Change it in Settings.");
 
     // Out-of-context hook: no DLL injection; callbacks come through our message loop.
@@ -75,7 +81,6 @@ void CTrayWnd::OnDestroy() {
     ::UnregisterHotKey(m_hWnd, kPickerHotkeyId);
     NOTIFYICONDATAW nid{ sizeof nid, m_hWnd, 1 };
     ::Shell_NotifyIconW(NIM_DELETE, &nid);
-    if (capture_.m_hWnd) capture_.DestroyWindow();
     if (overlay_.m_hWnd) overlay_.DestroyWindow();
     if (menu_.m_hWnd) menu_.DestroyWindow();
     if (icon_) ::DestroyIcon(icon_);
@@ -102,45 +107,99 @@ LRESULT CTrayWnd::OnTrayIcon(WPARAM, LPARAM lp) {
     if (lp == WM_LBUTTONUP || lp == WM_RBUTTONUP) {
         CPoint pt;
         ::GetCursorPos(&pt);
+        RefreshMenu();
         menu_.ShowNear(pt);
     }
     return 0;
 }
 
-LRESULT CTrayWnd::OnMenuCommand(WPARAM button, LPARAM) {
-    switch (button) {
-    case CTrayMenuWnd::Picker:   TogglePicker(); break;
-    case CTrayMenuWnd::Settings: ShowSettingsMenu(); break;
-    case CTrayMenuWnd::Edit:     if (editing_) EndEdit(true); else StartEdit(); break;
-    case CTrayMenuWnd::Exit:     if (editing_) EndEdit(false); DestroyWindow(); break;
+LRESULT CTrayWnd::OnMenuCommand(WPARAM cmd, LPARAM) {
+    switch (cmd) {
+    case CTrayMenuWnd::Picker: TogglePicker(); break;
+    case CTrayMenuWnd::Edit:   if (editing_) EndEdit(true); else StartEdit(); break;
+    case CTrayMenuWnd::Exit:   if (editing_) EndEdit(false); DestroyWindow(); return 0;
+    case CTrayMenuWnd::ToggleSnap:
+        enabled_ = !enabled_;
+        if (enabled_) RegisterHotkeys(); else UnregisterHotkeys();
+        break;
+    case CTrayMenuWnd::ToggleStartup: winutil::SetStartupEnabled(!winutil::IsStartupEnabled()); break;
     }
+    RefreshMenu();
     return 0;
 }
 
-void CTrayWnd::ShowSettingsMenu() {
-    // For now "settings" = the two toggles; a proper dialog comes later.
-    CMenu menu;
-    menu.CreatePopupMenu();
-    menu.AppendMenuW(MF_STRING | (enabled_ ? MF_CHECKED : 0), ID_TRAY_ENABLED, L"Snapping enabled");
-    menu.AppendMenuW(MF_STRING | (winutil::IsStartupEnabled() ? MF_CHECKED : 0), ID_TRAY_STARTUP, L"Start with Windows");
-    std::wstring picker = L"Zone picker shortcut: " + winutil::FormatHotkey(pickerHotkey_) + L"\x2026";
-    menu.AppendMenuW(MF_STRING, ID_TRAY_PICKER, picker.c_str());
+// Shortcuts page order: the picker, then zones roughly where they sit on screen.
+void CTrayWnd::RefreshMenu() {
+    menu_.SetState(enabled_, winutil::IsStartupEnabled());
+    menu_.SetColors(accent_, frame_);
 
-    CPoint pt;
-    ::GetCursorPos(&pt);
-    SetForegroundWindow();
-    UINT cmd = menu.TrackPopupMenu(TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, this);
-    PostMessage(WM_NULL);
-
-    if (cmd == ID_TRAY_ENABLED) {
-        enabled_ = !enabled_;
-        if (enabled_) RegisterHotkeys(); else UnregisterHotkeys();
-    } else if (cmd == ID_TRAY_STARTUP) {
-        winutil::SetStartupEnabled(!winutil::IsStartupEnabled());
-    } else if (cmd == ID_TRAY_PICKER) {
-        ::UnregisterHotKey(m_hWnd, kPickerHotkeyId);   // so pressing the old one gets recorded
-        capture_.Ask(L"Zone picker shortcut", pickerHotkey_);
+    std::vector<CTrayMenuWnd::Shortcut> list;
+    shortcutZones_.clear();
+    list.push_back({ L"Zone picker", pickerHotkey_, {}, true, false });
+    shortcutZones_.push_back(L"");
+    if (!layouts_.empty()) {
+        static const wchar_t* order[] = { L"Top-left", L"Top-right", L"Left half", L"Fullscreen", L"Right half",
+                                          L"Bottom-left", L"Top half", L"Bottom half", L"Bottom-right" };
+        const auto& zones = layouts_[0].zones;
+        std::vector<int> idx;
+        for (const wchar_t* n : order)
+            for (int i = 0; i < (int)zones.size(); ++i)
+                if (zones[i].name == n) idx.push_back(i);
+        for (int i = 0; i < (int)zones.size(); ++i)
+            if (std::find(idx.begin(), idx.end(), i) == idx.end()) idx.push_back(i);
+        for (int i : idx) {
+            const auto& z = zones[i];
+            list.push_back({ z.name, z.hotkey, z.bounds, false, z.maximize });
+            shortcutZones_.push_back(z.name);
+        }
     }
+    menu_.SetShortcuts(std::move(list));
+    overlay_.SetPickerText(winutil::FormatHotkey(pickerHotkey_));
+}
+
+LRESULT CTrayWnd::OnMenuListen(WPARAM on, LPARAM) {
+    // While a shortcut is being recorded, release ours so pressing an existing one records it.
+    if (on) { UnregisterHotkeys(); ::UnregisterHotKey(m_hWnd, kPickerHotkeyId); }
+    else { RegisterHotkeys(); RegisterPicker(); }
+    return 0;
+}
+
+LRESULT CTrayWnd::OnMenuShortcut(WPARAM index, LPARAM lp) {
+    if (index >= shortcutZones_.size()) return 0;
+    wt::Hotkey hk{ LOWORD(lp), HIWORD(lp) };
+    if (shortcutZones_[index].empty()) {   // the zone picker
+        if (hk.Empty()) return 0;          // it always needs a shortcut
+        wt::Hotkey old = pickerHotkey_;
+        pickerHotkey_ = hk;
+        if (RegisterPicker()) winutil::SavePickerHotkey(pickerHotkey_);
+        else {
+            Notify((winutil::FormatHotkey(pickerHotkey_) + L" is taken by another app, keeping " +
+                    winutil::FormatHotkey(old) + L".").c_str());
+            pickerHotkey_ = old;
+        }
+    } else {
+        // Same zone name on every monitor gets the key; a zone that had this key loses it.
+        const std::wstring& name = shortcutZones_[index];
+        for (auto* set : { &layouts_, &editLayouts_ })
+            for (auto& m : *set)
+                for (auto& z : m.zones) {
+                    if (z.name == name) z.hotkey = hk;
+                    else if (!hk.Empty() && z.hotkey == hk) z.hotkey = {};
+                }
+        engine_ = std::make_unique<wt::SnapEngine>(layouts_);
+        savedText_ = wt::Serialize(layouts_);
+        winutil::SaveLayoutText(savedText_);
+    }
+    RefreshMenu();
+    return 0;
+}
+
+LRESULT CTrayWnd::OnMenuColor(WPARAM which, LPARAM argb) {
+    unsigned c = unsigned(argb) | 0xFF000000u;
+    if (which == 0) { accent_ = c; theme::SetAccent(c); winutil::SaveColor(L"AccentColor", c); }
+    else { frame_ = c; theme::SetFrame(c); winutil::SaveColor(L"FrameColor", c); }
+    RefreshMenu();
+    return 0;
 }
 
 // ---------- edit mode ----------
@@ -211,21 +270,6 @@ LRESULT CTrayWnd::OnPick(WPARAM mon, LPARAM zone) {
     if (target && ::IsWindow(target) && int(mon) < (int)layouts_.size() &&
         int(zone) < (int)layouts_[mon].zones.size())
         winutil::ApplyZone(target, layouts_[mon], layouts_[mon].zones[zone]);
-    return 0;
-}
-
-LRESULT CTrayWnd::OnKeyCaptured(WPARAM vk, LPARAM mods) {
-    wt::Hotkey old = pickerHotkey_;
-    if (vk) pickerHotkey_ = { int(vk), int(mods) };
-    if (RegisterPicker()) {
-        if (vk) winutil::SavePickerHotkey(pickerHotkey_);
-    } else {
-        Notify((winutil::FormatHotkey(pickerHotkey_) + L" is taken by another app, keeping " +
-                winutil::FormatHotkey(old) + L".").c_str());
-        pickerHotkey_ = old;
-        RegisterPicker();
-    }
-    menu_.SetPickerShortcut(winutil::FormatHotkey(pickerHotkey_));
     return 0;
 }
 

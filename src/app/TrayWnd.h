@@ -2,7 +2,6 @@
 #pragma once
 #include "OverlayWnd.h"
 #include "TrayMenuWnd.h"
-#include "KeyCaptureWnd.h"
 
 class CTrayWnd : public CFrameWnd {
 public:
@@ -17,7 +16,9 @@ protected:
     afx_msg LRESULT OnMenuCommand(WPARAM, LPARAM);
     afx_msg LRESULT OnOverlayClose(WPARAM, LPARAM);
     afx_msg LRESULT OnPick(WPARAM, LPARAM);
-    afx_msg LRESULT OnKeyCaptured(WPARAM, LPARAM);
+    afx_msg LRESULT OnMenuShortcut(WPARAM, LPARAM);
+    afx_msg LRESULT OnMenuListen(WPARAM, LPARAM);
+    afx_msg LRESULT OnMenuColor(WPARAM, LPARAM);
     afx_msg void OnHotKey(UINT id, UINT mods, UINT vk);
     afx_msg void OnDisplayChange(UINT bpp, int cx, int cy);
     afx_msg void OnSettingChange(UINT flags, LPCTSTR section);
@@ -36,7 +37,7 @@ private:
 
     // tray
     void AddTrayIcon();
-    void ShowSettingsMenu();
+    void RefreshMenu();   // push settings / shortcuts / colours into the tray pages
 
     // edit mode
     void StartEdit();
@@ -75,7 +76,8 @@ private:
 
     std::vector<wt::Hotkey> globalHotkeys_;    // index = RegisterHotKey id
 
-    CKeyCaptureWnd capture_;
     wt::Hotkey pickerHotkey_;
     HWND pickTarget_ = nullptr;
+    std::vector<std::wstring> shortcutZones_;  // Shortcuts page index -> zone name ("" = picker)
+    unsigned accent_ = 0, frame_ = 0;
 };
