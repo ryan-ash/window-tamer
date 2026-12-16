@@ -229,6 +229,14 @@ void CTrayMenuWnd::ShowNear(CPoint anchor) {
     SetForegroundWindow();
 }
 
+void CTrayMenuWnd::ShowSettings(CPoint anchor) {
+    anchor_ = anchor;
+    StopListening();
+    Open(Page::Settings);
+    FadeIn();
+    SetForegroundWindow();
+}
+
 void CTrayMenuWnd::Close() {
     StopListening();
     FadeOut();

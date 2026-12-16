@@ -29,6 +29,7 @@ public:
     bool Create(CWnd* notify);
     void ShowNear(CPoint anchor);    // anchor = cursor pos at the tray click; opens the main page
     void Close();
+    void ShowSettings(CPoint anchor);   // straight to the settings page (from the picker overlay)
     void SetEditActive(bool on);     // Edit button lit + menu pinned while editing
     void SetState(bool snapping, bool startup);
     void SetShortcuts(std::vector<Shortcut> list);

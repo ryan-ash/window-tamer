@@ -35,6 +35,7 @@ BEGIN_MESSAGE_MAP(CTrayWnd, CFrameWnd)
     ON_MESSAGE(WM_OVERLAY_PICK, &CTrayWnd::OnPick)
     ON_MESSAGE(WM_OVERLAY_EDITED, &CTrayWnd::OnOverlayEdited)
     ON_MESSAGE(WM_OVERLAY_TOEDIT, &CTrayWnd::OnOverlayToEdit)
+    ON_MESSAGE(WM_OVERLAY_SETTINGS, &CTrayWnd::OnOverlaySettings)
     ON_MESSAGE(WM_TRAYMENU_SHORTCUT, &CTrayWnd::OnMenuShortcut)
     ON_MESSAGE(WM_TRAYMENU_LISTEN, &CTrayWnd::OnMenuListen)
     ON_MESSAGE(WM_TRAYMENU_COLOR, &CTrayWnd::OnMenuColor)
@@ -242,6 +243,16 @@ LRESULT CTrayWnd::OnOverlayToEdit(WPARAM, LPARAM) {   // picker -> zone editing
     if (kbHook_) { ::UnhookWindowsHookEx(kbHook_); kbHook_ = nullptr; }
     pickTarget_ = nullptr;
     StartEdit();
+    return 0;
+}
+
+LRESULT CTrayWnd::OnOverlaySettings(WPARAM wp, LPARAM lp) {   // picker -> settings diamond under the button
+    if (!overlay_.IsPicking()) return 0;
+    overlay_.HidePick();
+    if (kbHook_) { ::UnhookWindowsHookEx(kbHook_); kbHook_ = nullptr; }
+    pickTarget_ = nullptr;
+    RefreshMenu();
+    menu_.ShowSettings(CPoint(short(LOWORD(wp)), int(lp)));
     return 0;
 }
 

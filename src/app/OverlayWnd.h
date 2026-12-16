@@ -8,6 +8,7 @@
 
 #define WM_OVERLAY_CLOSE (WM_APP + 10)   // X / Esc: close edit mode / cancel the picker
 #define WM_OVERLAY_TOEDIT (WM_APP + 13)  // picker: the edit button was clicked
+#define WM_OVERLAY_SETTINGS (WM_APP + 14) // picker: the settings button was clicked
 #define WM_OVERLAY_EDITED (WM_APP + 12)  // edit mode: a line moved or a key was bound (save it)
 #define WM_OVERLAY_PICK  (WM_APP + 11)   // pick mode: wParam = monitor, lParam = zone
 
@@ -62,6 +63,7 @@ private:
     void UpdateHover(CPoint screen);
     CRect CloseButtonRect() const;   // screen px
     CRect EditButtonRect() const;    // picker only: switch to zone editing (left of the X)
+    CRect SettingsButtonRect() const; // picker only: open the settings diamond (left of edit)
 
     CWnd* notify_ = nullptr;
     std::vector<wt::MonitorLayout>* layouts_ = nullptr;
@@ -77,4 +79,5 @@ private:
     bool dragging_ = false;
     bool hoverClose_ = false;
     bool hoverEdit_ = false;
+    bool hoverSettings_ = false;
 };

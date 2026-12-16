@@ -18,6 +18,7 @@ protected:
     afx_msg LRESULT OnPick(WPARAM, LPARAM);
     afx_msg LRESULT OnOverlayEdited(WPARAM, LPARAM);
     afx_msg LRESULT OnOverlayToEdit(WPARAM, LPARAM);
+    afx_msg LRESULT OnOverlaySettings(WPARAM, LPARAM);
     void SaveEdits();
     afx_msg LRESULT OnMenuShortcut(WPARAM, LPARAM);
     afx_msg LRESULT OnMenuListen(WPARAM, LPARAM);

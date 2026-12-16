@@ -47,7 +47,7 @@ void COverlayWnd::Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius,
     pick_ = pick;
     hoverMon_ = hoverZone_ = -1;
     hoverRuler_ = dragRuler_ = {};
-    dragging_ = hoverClose_ = hoverEdit_ = false;
+    dragging_ = hoverClose_ = hoverEdit_ = hoverSettings_ = false;
 
     // Drag mode lets every click through; edit and pick modes take mouse + keyboard.
     if (edit || pick) ModifyStyleEx(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, 0);
@@ -135,6 +135,13 @@ CRect COverlayWnd::EditButtonRect() const {
     return c;
 }
 
+CRect COverlayWnd::SettingsButtonRect() const {
+    if (!pick_) return {};
+    CRect c = EditButtonRect();
+    c.OffsetRect(-(kCloseSize + 12), 0);
+    return c;
+}
+
 COverlayWnd::RulerHit COverlayWnd::HitRuler(CPoint p) const {
     RulerHit best;
     int bestD = kRulerGrab + 1;
@@ -169,11 +176,12 @@ void COverlayWnd::UpdateHover(CPoint p) {
     RulerHit ruler = edit_ ? HitRuler(p) : RulerHit{};
     bool close = CloseButtonRect().PtInRect(p) != FALSE;
     bool editBtn = EditButtonRect().PtInRect(p) != FALSE;
-    if (close || editBtn) mon = zone = -1;   // over a corner button: no zone under it
+    bool setBtn = SettingsButtonRect().PtInRect(p) != FALSE;
+    if (close || editBtn || setBtn) mon = zone = -1;   // over a corner button: no zone under it
 
     if (mon != hoverMon_ || zone != hoverZone_ || ruler.monitor != hoverRuler_.monitor ||
-        ruler.vertical != hoverRuler_.vertical || ruler.value != hoverRuler_.value || close != hoverClose_ || editBtn != hoverEdit_) {
-        hoverMon_ = mon; hoverZone_ = zone; hoverRuler_ = ruler; hoverClose_ = close; hoverEdit_ = editBtn;
+        ruler.vertical != hoverRuler_.vertical || ruler.value != hoverRuler_.value || close != hoverClose_ || editBtn != hoverEdit_ || setBtn != hoverSettings_) {
+        hoverMon_ = mon; hoverZone_ = zone; hoverRuler_ = ruler; hoverClose_ = close; hoverEdit_ = editBtn; hoverSettings_ = setBtn;
         Render();
     }
 }
@@ -201,6 +209,11 @@ void COverlayWnd::OnLButtonDown(UINT, CPoint pt) {
     }
     if (EditButtonRect().PtInRect(p)) {
         if (notify_) notify_->PostMessage(WM_OVERLAY_TOEDIT);
+        return;
+    }
+    if (SettingsButtonRect().PtInRect(p)) {
+        CRect s = SettingsButtonRect();
+        if (notify_) notify_->PostMessage(WM_OVERLAY_SETTINGS, MAKEWPARAM(s.CenterPoint().x, 0), s.bottom);
         return;
     }
     if (pick_) {   // click anywhere = pick the highlighted zone
@@ -231,7 +244,7 @@ BOOL COverlayWnd::OnSetCursor(CWnd* wnd, UINT hit, UINT msg) {
     if (edit_ || pick_) {
         const RulerHit& r = dragging_ ? dragRuler_ : hoverRuler_;
         LPCWSTR cur = r.monitor >= 0 && !hoverClose_ ? (r.vertical ? IDC_SIZEWE : IDC_SIZENS)
-                    : hoverClose_ || hoverEdit_ ? IDC_HAND : IDC_ARROW;
+                    : hoverClose_ || hoverEdit_ || hoverSettings_ ? IDC_HAND : IDC_ARROW;
         ::SetCursor(::LoadCursorW(nullptr, cur));
         return TRUE;
     }
@@ -356,6 +369,21 @@ void COverlayWnd::DrawEditExtras(Graphics& g) {
         SolidBrush tip(col);
         PointF t[3] = { {cx - 5.5f * s, cy + 0.5f * s}, {cx - 0.5f * s, cy + 5.5f * s}, {cx - 9 * s, cy + 9 * s} };
         g.FillPolygon(&tip, t, 3);
+
+        // gear: opens the settings diamond
+        CRect sc = SettingsButtonRect();
+        sc.OffsetRect(-o.TopLeft());
+        SolidBrush sbg(hoverSettings_ ? theme::CloseBgHover : theme::CloseBg);
+        g.FillEllipse(&sbg, REAL(sc.left), REAL(sc.top), REAL(sc.Width()), REAL(sc.Height()));
+        const Color& gc = hoverSettings_ ? theme::Text : theme::CloseX;
+        const REAL gx = REAL(sc.CenterPoint().x), gy = REAL(sc.CenterPoint().y);
+        Pen teeth(gc, 4.0f * s);
+        for (int i = 0; i < 8; ++i) {
+            double a = i * 3.14159265 / 4;
+            g.DrawLine(&teeth, gx + REAL(6 * s * cos(a)), gy + REAL(6 * s * sin(a)), gx + REAL(10 * s * cos(a)), gy + REAL(10 * s * sin(a)));
+        }
+        Pen ring(gc, 2.5f * s);
+        g.DrawEllipse(&ring, gx - 6.5f * s, gy - 6.5f * s, 13.0f * s, 13.0f * s);
     }
 
     // While dragging a ruler: size of every zone touching it, stacked per corner.
