@@ -30,6 +30,8 @@ public:
     void ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window);
     void HidePick();
     bool IsPicking() const { return pick_; }
+    // Edit mode: bind `vk`+`mods` to the hovered zone (Esc closes). True if the key was used.
+    bool RecordKey(UINT vk, int mods);
     void SetPickerText(const std::wstring& t) { pickerText_ = t; }
     // Zone currently highlighted under the cursor (-1 if none).
     int HoverMonitor() const { return hoverMon_; }
@@ -58,7 +60,6 @@ private:
     CPoint ToScreen(CPoint client) const { return client + frameRect_.TopLeft(); }
     RulerHit HitRuler(CPoint screen) const;
     void UpdateHover(CPoint screen);
-    void RecordKey(UINT vk);
     CRect CloseButtonRect() const;   // screen px
     CRect EditButtonRect() const;    // picker only: switch to zone editing (left of the X)
 

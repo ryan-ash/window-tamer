@@ -108,6 +108,7 @@ MonitorLayout DefaultLayout(const Rect& workArea, const std::wstring& id) {
 std::wstring Serialize(const std::vector<MonitorLayout>& layouts) {
     std::wostringstream o;
     o.precision(10);
+    o << L"version 2\n";   // keys are user-set from here on: no default-key migration
     for (auto& m : layouts) {
         o << L"[monitor " << m.id << L"]\n";
         for (auto& z : m.zones)
@@ -123,8 +124,10 @@ void ApplySaved(std::vector<MonitorLayout>& layouts, const std::wstring& text) {
     std::vector<Zone>* cur = nullptr;
     std::wistringstream in(text);
     std::wstring line;
+    bool versioned = false;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == L'\r') line.pop_back();
+        if (line.rfind(L"version ", 0) == 0) { versioned = true; continue; }
         if (line.rfind(L"[monitor ", 0) == 0 && line.back() == L']') {
             cur = &saved[line.substr(9, line.size() - 10)];
         } else if (cur && line.rfind(L"zone ", 0) == 0) {
@@ -152,6 +155,7 @@ void ApplySaved(std::vector<MonitorLayout>& layouts, const std::wstring& text) {
             { L"Fullscreen", 0x65 },
             { L"Left half", 'L' }, { L"Right half", 'R' }, { L"Bottom half", 'B' } };   // short-lived letter set
         for (auto& z : zones)
+            if (!versioned)
             for (const auto& [name, vk] : oldKeys)
                 if (z.name == name && z.hotkey == Hotkey{ vk, 0 })
                     for (const auto& d : m.zones)

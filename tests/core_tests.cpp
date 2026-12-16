@@ -86,6 +86,10 @@ int main() {
     std::vector<MonitorLayout> custom = {DefaultLayout({0, 0, 1000, 1000}, L"A")};
     ApplySaved(custom, L"[monitor A]\nzone 0 0 0.5 1 0 101 Left half\n");
     CHECK(custom[0].zones[0].hotkey == (Hotkey{101, 0}));
+    // Files we wrote (versioned) keep every key as saved, even an old default.
+    std::vector<MonitorLayout> v2 = {DefaultLayout({0, 0, 1000, 1000}, L"A")};
+    ApplySaved(v2, L"version 2\n[monitor A]\nzone 0 0 0.5 1 0 100 Left half\n");
+    CHECK(v2[0].zones[0].hotkey == (Hotkey{100, 0}));
 
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures;

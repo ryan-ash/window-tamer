@@ -216,12 +216,15 @@ void CTrayWnd::StartEdit() {
     editLayouts_ = layouts_;
     menu_.Close();                // no tray buttons while editing: Esc or the X closes it
     overlay_.ShowEdit(editLayouts_, engine_->Settings().iconRadiusPx);
+    // Keys come through the low-level hook: the overlay doesn't always get keyboard focus.
+    if (!kbHook_) kbHook_ = ::SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, ::GetModuleHandleW(nullptr), 0);
 }
 
 void CTrayWnd::EndEdit(bool apply) {
     if (!editing_) return;
     editing_ = false;
     if (apply) SaveEdits();
+    if (kbHook_ && !dragged_ && !overlay_.IsPicking()) { ::UnhookWindowsHookEx(kbHook_); kbHook_ = nullptr; }
     overlay_.HideEdit();
     if (enabled_) RegisterHotkeys();
 }
@@ -361,7 +364,8 @@ LRESULT CALLBACK CTrayWnd::KeyboardProc(int code, WPARAM wp, LPARAM lp) {
     if (code == HC_ACTION && self_ && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN)) {
         auto* k = reinterpret_cast<KBDLLHOOKSTRUCT*>(lp);
         wt::Hotkey hk{ int(k->vkCode), winutil::CurrentModifiers() };
-        if (!IsModifierVk(k->vkCode) && (self_->OnDragKey(hk) || self_->OnPickKey(hk)))
+        if (!IsModifierVk(k->vkCode) && (self_->OnDragKey(hk) || self_->OnPickKey(hk) ||
+                                         (self_->editing_ && self_->overlay_.RecordKey(k->vkCode, hk.mods))))
             return 1;   // swallow: the dragged app shouldn't see it
     }
     return ::CallNextHookEx(nullptr, code, wp, lp);

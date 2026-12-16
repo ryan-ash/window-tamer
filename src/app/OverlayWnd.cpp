@@ -242,15 +242,15 @@ int COverlayWnd::OnMouseActivate(CWnd*, UINT, UINT) {
     return edit_ || pick_ ? MA_ACTIVATE : MA_NOACTIVATE;
 }
 
-void COverlayWnd::OnKeyDown(UINT vk, UINT, UINT) { RecordKey(vk); }
-void COverlayWnd::OnSysKeyDown(UINT vk, UINT, UINT) { RecordKey(vk); }   // Alt+key, F10
+void COverlayWnd::OnKeyDown(UINT vk, UINT, UINT) { RecordKey(vk, winutil::CurrentModifiers(false)); }
+void COverlayWnd::OnSysKeyDown(UINT vk, UINT, UINT) { RecordKey(vk, winutil::CurrentModifiers(false)); }   // Alt+key, F10
 
-void COverlayWnd::RecordKey(UINT vk) {
-    if (pick_) { PickKey(vk); return; }
-    if (!edit_ || IsModifierKey(vk)) return;
-    if (vk == VK_ESCAPE) { if (notify_) notify_->PostMessage(WM_OVERLAY_CLOSE); return; }   // close, never a binding
-    if (hoverMon_ < 0 || hoverZone_ < 0) return;
-    wt::Hotkey hk{ int(vk), winutil::CurrentModifiers(false) };
+bool COverlayWnd::RecordKey(UINT vk, int mods) {
+    if (pick_) { PickKey(vk); return true; }
+    if (!edit_ || IsModifierKey(vk)) return false;
+    if (vk == VK_ESCAPE) { if (notify_) notify_->PostMessage(WM_OVERLAY_CLOSE); return true; }   // close, never a binding
+    if (hoverMon_ < 0 || hoverZone_ < 0) return false;
+    wt::Hotkey hk{ int(vk), mods };
     auto& m = (*layouts_)[hoverMon_];
     if ((vk == VK_DELETE || vk == VK_BACK) && hk.mods == 0) {
         hk = {};   // Del / Backspace clears
@@ -260,6 +260,7 @@ void COverlayWnd::RecordKey(UINT vk) {
     m.zones[hoverZone_].hotkey = hk;
     if (notify_) notify_->PostMessage(WM_OVERLAY_EDITED);
     Render();
+    return true;
 }
 
 // ---------- drawing ----------
