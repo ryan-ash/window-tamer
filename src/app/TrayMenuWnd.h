@@ -88,6 +88,7 @@ private:
     std::vector<Shortcut> shortcuts_;
     std::wstring pickerText_;
 
+    bool settingsOnly_ = false;            // opened from the picker: Back from settings just closes
     int listening_ = -1;                   // shortcut index being recorded
     int listenMods_ = 0;
     bool listenNeedsMod_ = false;          // last attempt had no Ctrl/Alt/Win (picker needs one)

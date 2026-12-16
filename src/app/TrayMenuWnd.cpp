@@ -115,6 +115,17 @@ void DrawPickerGlyph(Graphics& g, PointF c, const Color& col) {
     g.DrawLine(&pen, c.X - 10, c.Y, c.X + 10, c.Y);
 }
 
+// Door, slightly open: frame, a door leaf swung in, and a knob.
+void DrawDoor(Graphics& g, PointF c, const Color& col) {
+    Pen frame(col, 1.8f);
+    g.DrawRectangle(&frame, c.X - 7, c.Y - 10, 14.0f, 20.0f);
+    SolidBrush leaf(col);
+    PointF d[4] = { {c.X - 7, c.Y - 10}, {c.X + 3, c.Y - 7}, {c.X + 3, c.Y + 13}, {c.X - 7, c.Y + 10} };
+    g.FillPolygon(&leaf, d, 4);
+    SolidBrush knob(theme::MenuButton);
+    g.FillEllipse(&knob, c.X - 0.5f, c.Y + 0.5f, 2.6f, 2.6f);
+}
+
 void DrawCross(Graphics& g, PointF c, const Color& col, float k = 1) {
     Pen x(col, 3.0f * k);
     g.DrawLine(&x, c.X - 7 * k, c.Y - 7 * k, c.X + 7 * k, c.Y + 7 * k);
@@ -224,6 +235,7 @@ void CTrayMenuWnd::SetEditActive(bool on) {
 void CTrayMenuWnd::ShowNear(CPoint anchor) {
     anchor_ = anchor;
     StopListening();
+    settingsOnly_ = false;
     Open(Page::Main);
     FadeIn();
     SetForegroundWindow();
@@ -232,6 +244,7 @@ void CTrayMenuWnd::ShowNear(CPoint anchor) {
 void CTrayMenuWnd::ShowSettings(CPoint anchor) {
     anchor_ = anchor;
     StopListening();
+    settingsOnly_ = true;
     Open(Page::Settings);
     FadeIn();
     SetForegroundWindow();
@@ -409,7 +422,11 @@ void CTrayMenuWnd::OnLButtonUp(UINT, CPoint pt) {
     case Kind::ShortcutsNav: Open(Page::Shortcuts); break;
     case Kind::AccentNav: Open(Page::Accent); break;
     case Kind::FrameNav:  Open(Page::Frame); break;
-    case Kind::Back:    Open(page_ == Page::Settings ? Page::Main : Page::Settings); break;
+    case Kind::Back:
+        if (page_ != Page::Settings) Open(Page::Settings);
+        else if (settingsOnly_) Close();   // came from the picker overlay: no main menu
+        else Open(Page::Main);
+        break;
     case Kind::Shortcut:
         if (listening_ == it.arg) StopListening(); else StartListening(it.arg);
         BuildPage(); Render();
@@ -520,7 +537,7 @@ void CTrayMenuWnd::DrawItem(Graphics& g, const Item& it, bool hot) {
     case Kind::Settings: DrawGear(g, c, glyph); break;
     case Kind::Emblem:   DrawGear(g, c, glyph); break;
     case Kind::Edit:     DrawPencil(g, c, glyph); break;
-    case Kind::Exit:     DrawCross(g, c, glyph); break;
+    case Kind::Exit:     DrawDoor(g, c, glyph); break;
     case Kind::Back:     DrawBack(g, c, glyph, k); break;
     case Kind::Reset:    DrawReset(g, c, glyph, k); break;
     case Kind::ShortcutsNav: DrawKeyboardGlyph(g, c, glyph); break;
