@@ -51,7 +51,7 @@ void CLayeredWnd::Present() {
     if (!memDC_ || !m_hWnd) return;
     POINT dst{ frameRect_.left, frameRect_.top }, src{ 0, 0 };
     SIZE size{ bmpSize_.cx, bmpSize_.cy };
-    BLENDFUNCTION blend{ AC_SRC_OVER, 0, alpha_, AC_SRC_ALPHA };
+    BLENDFUNCTION blend{ AC_SRC_OVER, 0, BYTE(alpha_ * opacity_ / 255), AC_SRC_ALPHA };
     ::UpdateLayeredWindow(m_hWnd, nullptr, &dst, &size, memDC_, &src, 0, &blend, ULW_ALPHA);
 }
 

@@ -8,6 +8,7 @@ public:
     void FadeIn();                 // show + animate alpha 0 -> 255
     void FadeOut();                // animate to 0, then hide
     bool IsShown() const { return shown_; }
+    void SetOpacity(BYTE a) { opacity_ = a; }   // overall window opacity on top of the fade
 
     static constexpr int kFadeMs = 100;
 
@@ -35,6 +36,7 @@ private:
     CSize bmpSize_;
 
     BYTE alpha_ = 0;
+    BYTE opacity_ = 255;
     int fadeDir_ = 0;              // +1 fading in, -1 fading out
     ULONGLONG fadeStart_ = 0;
     bool shown_ = false;

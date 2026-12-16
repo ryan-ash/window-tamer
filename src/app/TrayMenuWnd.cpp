@@ -321,7 +321,7 @@ void CTrayMenuWnd::BuildPage() {
                     else items_.push_back({ Kind::Back, p.X, p.Y, kSwatchR, 0, L"Back" });
                     continue;
                 }
-                ARGB c = v < kPalN - 1 ? Hsl(kHues[u], 1.0f, kLights[v]) : Color::MakeARGB(255, kGreys[u], kGreys[u], kGreys[u]);
+                ARGB c = v < kPalN - 1 ? Hsl(kHues[u], 0.55f, kLights[v]) : Color::MakeARGB(255, kGreys[u], kGreys[u], kGreys[u]);
                 items_.push_back({ Kind::Swatch, p.X, p.Y, kSwatchR, int(c), Hex(c) });
             }
         containerR_ = (kPalN - 1) * kSwatchStep + kSwatchR + kContainerPad;

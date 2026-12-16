@@ -70,6 +70,7 @@ void COverlayWnd::Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius,
 
 void COverlayWnd::ShowPick(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window) {
     target_ = window;
+    SetOpacity(165);   // the picker is lighter: dim, zones and icons all see-through
     Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false, true);
 }
 
@@ -87,6 +88,7 @@ void COverlayWnd::Pick(int mon, int zone) {
 
 void COverlayWnd::ShowDrag(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, const wt::Rect& window) {
     target_ = window;
+    SetOpacity(255);
     // Drag mode never modifies the layouts.
     Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false, false);
 }
@@ -109,6 +111,7 @@ void COverlayWnd::HideDrag() { if (!edit_ && !pick_) FadeOut(); }
 
 void COverlayWnd::ShowEdit(std::vector<wt::MonitorLayout>& layouts, int iconRadius) {
     target_.reset();
+    SetOpacity(255);
     Begin(&layouts, iconRadius, true, false);
 }
 
