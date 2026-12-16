@@ -62,8 +62,11 @@ int CTrayWnd::OnCreate(LPCREATESTRUCT cs) {
     frame_ = winutil::LoadColor(L"FrameColor", theme::DefaultFrame);
     theme::SetAccent(accent_);
     theme::SetFrame(frame_);
-    opacity_ = int(winutil::LoadColor(L"Opacity", 0xFF0000A5u) & 0xFF);   // stored as 0xFF0000aa
-    if (opacity_ < 40) opacity_ = 40;
+    {   // stored as 0xFF0000aa; snapped to the 10% steps of the opacity page (default 70%)
+        int pct = int(winutil::LoadColor(L"Opacity", 0xFF000000u | 179u) & 0xFF) * 100 / 255;
+        pct = std::clamp((pct + 5) / 10 * 10, 30, 100);
+        opacity_ = (pct * 255 + 50) / 100;
+    }
     overlay_.SetUserOpacity(BYTE(opacity_));
     RebuildLayouts();
     RegisterHotkeys();
@@ -206,7 +209,7 @@ LRESULT CTrayWnd::OnMenuShortcut(WPARAM index, LPARAM lp) {
 LRESULT CTrayWnd::OnMenuOpacity(WPARAM what, LPARAM alpha) {
     if (what == 2) { overlay_.HidePreview(); return 0; }
     if (what == 1) {
-        opacity_ = std::clamp(int(alpha), 40, 255);
+        opacity_ = std::clamp(int(alpha), 76, 255);
         overlay_.SetUserOpacity(BYTE(opacity_));
         winutil::SaveColor(L"Opacity", 0xFF000000u | unsigned(opacity_));
         RefreshMenu();

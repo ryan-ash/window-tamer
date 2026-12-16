@@ -85,5 +85,5 @@ private:
     HWND pickTarget_ = nullptr;
     std::vector<std::wstring> shortcutZones_;  // Shortcuts page index -> zone name ("" = picker)
     unsigned accent_ = 0, frame_ = 0;
-    int opacity_ = 165;
+    int opacity_ = 179;
 };

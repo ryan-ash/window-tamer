@@ -88,7 +88,7 @@ private:
     bool tracking_ = false;
     bool snapping_ = true, startup_ = false;
     unsigned accent_ = 0, frame_ = 0;
-    int opacity_ = 165;
+    int opacity_ = 179;
     void OnHidden() override;
     std::vector<Shortcut> shortcuts_;
     std::wstring pickerText_;

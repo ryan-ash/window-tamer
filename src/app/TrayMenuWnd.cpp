@@ -17,7 +17,23 @@ constexpr int kCaptionPadX = 130;     // room for captions wider than the page
 
 // Palette: hue across, lightness down, a grey row at the bottom.
 constexpr int kPalN = 7;
-const int kOpacityLevels[8] = { 255, 225, 195, 165, 135, 105, 80, 55 };
+// 30%..100% in 10% steps, laid out as an arch: up the lower-left edge, over the top,
+// down the right side (lattice slots 6 3 1 0 2 5 7 8); Back sits in the middle.
+const int kOpacityPct[8] = { 30, 40, 50, 60, 70, 80, 90, 100 };
+const int kOpacitySlot[8] = { 6, 3, 1, 0, 2, 5, 7, 8 };
+int PctToAlpha(int pct) { return (pct * 255 + 50) / 100; }
+
+// Minimal pixel gradient: columns of square pixels getting more solid left to right.
+void DrawPixelGradient(Graphics& g, PointF c, const Color& col) {
+    const float px = 3.2f;
+    const BYTE alphas[5] = { 40, 90, 140, 195, 255 };
+    for (int x = 0; x < 5; ++x)
+        for (int y = 0; y < 4; ++y) {
+            if (x < 2 && (x + y) % 2) continue;   // dithered on the faint side
+            SolidBrush b(Color(alphas[x], col.GetR(), col.GetG(), col.GetB()));
+            g.FillRectangle(&b, c.X - 8.5f + x * (px + 0.4f), c.Y - 7 + y * (px + 0.4f), px, px);
+        }
+}
 const float kHues[kPalN] = { 110, 160, 188, 215, 275, 320, 35 };
 const float kLights[kPalN - 1] = { 0.80f, 0.68f, 0.56f, 0.46f, 0.36f, 0.26f };
 const BYTE kGreys[kPalN - 2] = { 245, 200, 150, 110, 70 };
@@ -258,8 +274,9 @@ void CTrayMenuWnd::OnHidden() {
 // Opacity page: hovering a level previews it, leaving the levels shows the current setting again.
 void CTrayMenuWnd::PreviewHot() {
     if (page_ != Page::Opacity) return;
-    int a = hot_ >= 0 && items_[hot_].kind == Kind::OpacityLevel ? items_[hot_].arg : opacity_;
-    notify_->PostMessage(WM_TRAYMENU_OPACITY, 0, a);
+    // Only a hovered level changes the preview; gaps between buttons keep the last one (no flicker).
+    if (hot_ >= 0 && items_[hot_].kind == Kind::OpacityLevel)
+        notify_->PostMessage(WM_TRAYMENU_OPACITY, 0, items_[hot_].arg);
 }
 
 void CTrayMenuWnd::Close() {
@@ -348,10 +365,12 @@ void CTrayMenuWnd::BuildPage() {
     case Page::Opacity: {
         title_ = L"Overlay opacity";
         auto pts = lattice(3, kStep);
-        for (int i = 0; i < 8; ++i)
-            items_.push_back({ Kind::OpacityLevel, pts[i].X, pts[i].Y, kR, kOpacityLevels[i],
-                               std::to_wstring((kOpacityLevels[i] * 100 + 127) / 255) + L"%" });
-        items_.push_back({ Kind::Back, pts[8].X, pts[8].Y, kR, 0, L"Back" });
+        for (int i = 0; i < 8; ++i) {
+            PointF p = pts[kOpacitySlot[i]];
+            items_.push_back({ Kind::OpacityLevel, p.X, p.Y, kR, PctToAlpha(kOpacityPct[i]),
+                               std::to_wstring(kOpacityPct[i]) + L"%" });
+        }
+        items_.push_back({ Kind::Back, pts[4].X, pts[4].Y, kR, 0, L"Back" });
         break;
     }
     case Page::Accent:
@@ -568,17 +587,16 @@ void CTrayMenuWnd::DrawItem(Graphics& g, const Item& it, bool hot) {
     case Kind::Back:     DrawBack(g, c, glyph, k); break;
     case Kind::Reset:    DrawReset(g, c, glyph, k); break;
     case Kind::ShortcutsNav: DrawKeyboardGlyph(g, c, glyph); break;
-    case Kind::OpacityNav:
-    case Kind::OpacityLevel: {   // inner diamond at that opacity, half over a checker so it reads as see-through
-        const int a = it.kind == Kind::OpacityLevel ? it.arg : opacity_;
-        PointF in[4];
-        Diamond(c, 12, in);
-        SolidBrush back(Color(255, 70, 70, 78));
-        PointF half[3] = { in[0], in[2], in[3] };
-        g.FillPolygon(&back, half, 3);
-        SolidBrush f(Color(BYTE(a), theme::Accent.GetR(), theme::Accent.GetG(), theme::Accent.GetB()));
-        g.FillPolygon(&f, in, 4);
-        if (it.kind == Kind::OpacityLevel && it.arg == opacity_) {
+    case Kind::OpacityNav: DrawPixelGradient(g, c, glyph); break;
+    case Kind::OpacityLevel: {   // the value itself
+        FontFamily ff(L"Segoe UI");
+        Font font(&ff, 11, FontStyleBold, UnitPixel);
+        StringFormat fmt;
+        fmt.SetAlignment(StringAlignmentCenter);
+        fmt.SetLineAlignment(StringAlignmentCenter);
+        SolidBrush t(glyph);
+        g.DrawString(it.caption.c_str(), -1, &font, RectF(c.X - 20, c.Y - 8, 40, 16), &fmt, &t);
+        if (std::abs(it.arg - opacity_) <= 2) {
             Pen ring(theme::Text, 2.0f);
             PointF out[4];
             Diamond(c, it.r - 3, out);

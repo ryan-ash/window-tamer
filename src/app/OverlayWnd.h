@@ -86,5 +86,5 @@ private:
     bool hoverEdit_ = false;
     bool hoverSettings_ = false;
     bool previewing_ = false;
-    BYTE userOpacity_ = 165;
+    BYTE userOpacity_ = 179;
 };
