@@ -354,7 +354,7 @@ void CTrayMenuWnd::BuildPage() {
         put(6, Kind::ShortcutsNav, L"Shortcuts");
         put(7, Kind::OpacityNav, L"Overlay opacity  " + std::to_wstring((opacity_ * 100 + 127) / 255) + L"%");
         put(8, Kind::Back, L"Back");
-        slots_ = { pts[4] };
+        put(4, Kind::Emblem, L"");   // the page's own gear, not a button
         break;
     }
     case Page::Shortcuts: {
@@ -575,7 +575,7 @@ void CTrayMenuWnd::DrawItem(Graphics& g, const Item& it, bool hot) {
     DrawGlow(g, c, it.r);
 
     const bool listening = it.kind == Kind::Shortcut && it.arg == listening_;
-    const bool lit = (it.kind == Kind::Edit && editActive_) || it.kind == Kind::Emblem || listening;
+    const bool lit = (it.kind == Kind::Edit && editActive_) || listening;
 
     if (it.kind == Kind::Swatch) {
         const bool current = unsigned(it.arg) == (page_ == Page::Accent ? accent_ : frame_);
@@ -601,7 +601,7 @@ void CTrayMenuWnd::DrawItem(Graphics& g, const Item& it, bool hot) {
     switch (it.kind) {
     case Kind::Picker:   DrawPickerGlyph(g, c, glyph); break;
     case Kind::Settings: DrawGear(g, c, glyph); break;
-    case Kind::Emblem:   DrawGear(g, c, glyph); break;
+    case Kind::Emblem:   DrawGear(g, c, dim); break;   // greyed out: just marks the page
     case Kind::Edit:     DrawPencil(g, c, glyph); break;
     case Kind::Exit:     DrawDoor(g, c, glyph); break;
     case Kind::Back:     DrawBack(g, c, glyph, k); break;
