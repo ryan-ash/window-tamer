@@ -108,16 +108,10 @@ int main() {
     m.SetHotkey(m.FindZone(tl), {'K', ModCtrl});
     m.AddRuler(true, 0.75);
 
-    // Hide toggle: keyed by zone id, keeps the hotkey.
     int tli = m.FindZone(tl);
-    m.ToggleHidden(tli);
-    CHECK(m.zones[tli].hidden && !m.zones[tli].hotkey.Empty());
-    m.ToggleHidden(tli);
-    CHECK(!m.zones[tli].hidden);
 
     // Config: layouts are global, each keeps rulers per monitor; unknown monitors get the 2x2 split.
     Config cfg;
-    m.ToggleHidden(tli);
     cfg.Store(0, m);
     int l2 = cfg.AddLayout();
     MonitorLayout fresh = cfg.Build(l2, m.id, m.workArea);
@@ -129,7 +123,7 @@ int main() {
     CHECK(back2.active == 1 && back2.layouts.size() == 2);
     CHECK(back2.layouts == cfg.layouts);
     MonitorLayout re = back2.Build(0, m.id, m.workArea);
-    CHECK(re.zones.size() == 12 && re.zones[re.FindZone(tl)].hidden);
+    CHECK(re.zones.size() == 12 && tli >= 0);
     CHECK((re.zones[re.FindZone(tl)].hotkey == Hotkey{'K', ModCtrl}));
     CHECK(back2.Build(0, L"other", {0, 0, 10, 10}).zones.size() == 9);
     back2.RemoveLayout(0);
@@ -163,23 +157,23 @@ int main() {
     MonitorLayout ov = DefaultLayout({0, 0, 1000, 1000});
     ov.MoveRuler(true, 0.5, 0.25);
     ov.AddRuler(true, 0.75);                     // "Column 2" now shares the centre with Fullscreen
-    auto ic = IconCenters(ov, 36, false);
+    auto ic = IconCenters(ov, 36);
     for (size_t i = 0; i < ic.size(); ++i)
         for (size_t j = i + 1; j < ic.size(); ++j)
             CHECK(std::abs(ic[i].x - ic[j].x) >= 2 * 36 + 70 || std::abs(ic[i].y - ic[j].y) >= 2 * 36 + 12);
     {   // exact overlap goes side by side, same height
-        int col2 = -1, full = -1;
-        for (int i = 0; i < (int)ov.zones.size(); ++i) { if (ov.zones[i].name == L"Column 2") col2 = i; if (ov.zones[i].maximize) full = i; }
-        CHECK(col2 >= 0 && full >= 0 && ic[col2].y == ic[full].y && ic[col2].x != ic[full].x);
+        int c2 = -1, full = -1;
+        for (int i = 0; i < (int)ov.zones.size(); ++i) { if (ov.zones[i].name == L"Column 2") c2 = i; if (ov.zones[i].maximize) full = i; }
+        CHECK(c2 >= 0 && full >= 0 && ic[c2].y == ic[full].y && ic[c2].x != ic[full].x);
     }
     {   // vertical neighbours stack: a short screen puts Top half / Fullscreen / Bottom half close in y
         MonitorLayout sh = DefaultLayout({0, 0, 1000, 200});
-        auto s2 = IconCenters(sh, 36, false);
+        auto s2 = IconCenters(sh, 36);
         for (size_t i = 0; i < s2.size(); ++i)
             for (size_t j = i + 1; j < s2.size(); ++j)
                 CHECK(std::abs(s2[i].x - s2[j].x) >= 2 * 36 + 70 || std::abs(s2[i].y - s2[j].y) >= 2 * 36 + 12);
     }
-    auto plain = IconCenters(DefaultLayout({0, 0, 1000, 1000}), 36, false);
+    auto plain = IconCenters(DefaultLayout({0, 0, 1000, 1000}), 36);
     CHECK(plain[0].x == 250 && plain[0].y == 250);   // no overlap: icons stay at the zone centre
 
     // Position cache roundtrip, paths with spaces, maximized flag, zone id.
@@ -196,8 +190,6 @@ int main() {
     CHECK(rz >= 0 && rm.zones[rz].name == L"Top-left");
     CHECK(RefillZone(rm, {5, 3, 925, 510}) < 0);           // right edge 35 px off
     CHECK(RefillZone(rm, {2, 2, 1918, 1038}) < 0);         // fullscreen zone never refills
-    rm.zones[0].hidden = true;
-    CHECK(RefillZone(rm, {5, 3, 950, 510}) < 0);           // hidden zones don't either
 
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures;

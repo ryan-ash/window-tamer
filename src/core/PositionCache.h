@@ -22,7 +22,7 @@ std::wstring SerializeCache(const PositionCache& c);
 PositionCache ParseCache(const std::wstring& text);
 
 // A zone the window almost fills: every edge within `tol` px of the zone's edge. -1 if none.
-// Fullscreen (maximize) and hidden zones are skipped; the closest match wins.
+// The fullscreen (maximize) zone is skipped; the closest match wins.
 int RefillZone(const MonitorLayout& m, const Rect& frame, int tol = 30);
 
 } // namespace wt

@@ -43,7 +43,7 @@ int RefillZone(const MonitorLayout& m, const Rect& f, int tol) {
     int best = -1, bestD = INT_MAX;
     for (int i = 0; i < (int)m.zones.size(); ++i) {
         const Zone& z = m.zones[i];
-        if (z.maximize || z.hidden) continue;
+        if (z.maximize) continue;
         Rect r = m.ZoneRect(z);
         int dl = std::abs(r.left - f.left), dt = std::abs(r.top - f.top);
         int dr = std::abs(r.right - f.right), db = std::abs(r.bottom - f.bottom);

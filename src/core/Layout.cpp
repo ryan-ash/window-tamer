@@ -86,7 +86,6 @@ void MonitorLayout::Rebuild() {
             z.id = ZoneId(bv[col.lo].id, bv[col.hi].id, bh[row.lo].id, bh[row.hi].id);
             z.maximize = col.cls == 1 && row.cls == 1;
             z.name = ZoneName(col, row);
-            z.hidden = hidden.count(z.id) != 0;
             auto k = hotkeys.find(z.id);
             if (k != hotkeys.end()) z.hotkey = k->second;
             zones.push_back(z);
@@ -183,7 +182,6 @@ std::vector<std::wstring> MonitorLayout::RemoveRuler(bool vertical, double value
         if (!k->second.Empty() && before.count(k->first)) lost.push_back(before[k->first]);
         k = hotkeys.erase(k);
     }
-    std::erase_if(hidden, [&](uint64_t id) { return FindZone(id) < 0; });
     Rebuild();   // a dropped key may free up a default
     return lost;
 }
@@ -200,13 +198,6 @@ void MonitorLayout::SetHotkey(int zone, const Hotkey& hk) {
         for (int i = 0; i < (int)zones.size(); ++i)
             if (i != zone && zones[i].hotkey == hk) hotkeys[zones[i].id] = {};
     hotkeys[zones[zone].id] = hk;
-    Rebuild();
-}
-
-void MonitorLayout::ToggleHidden(int zone) {
-    if (zone < 0 || zone >= (int)zones.size()) return;
-    uint64_t zid = zones[zone].id;
-    if (!hidden.erase(zid)) hidden.insert(zid);
     Rebuild();
 }
 
@@ -233,7 +224,6 @@ MonitorLayout Config::Build(int layout, const std::wstring& monitorId, const Rec
             m.hRulers = s.h;
             m.nextRulerId = s.nextRulerId;
             m.hotkeys = s.hotkeys;
-            m.hidden = s.hidden;
             m.Rebuild();
         }
     }
@@ -242,7 +232,7 @@ MonitorLayout Config::Build(int layout, const std::wstring& monitorId, const Rec
 
 void Config::Store(int layout, const MonitorLayout& m) {
     if (layout < 0 || layout >= (int)layouts.size()) return;
-    layouts[layout][m.id] = { m.vRulers, m.hRulers, m.nextRulerId, m.hotkeys, m.hidden };
+    layouts[layout][m.id] = { m.vRulers, m.hRulers, m.nextRulerId, m.hotkeys };
 }
 
 int Config::AddLayout() {
@@ -273,7 +263,6 @@ std::wstring Serialize(const Config& c) {
             for (const auto& r : m.h) o << L"h " << r.id << L' ' << r.pos << L'\n';
             for (const auto& [z, hk] : m.hotkeys)
                 o << L"key " << std::hex << z << std::dec << L' ' << hk.mods << L' ' << hk.vk << L'\n';
-            for (uint64_t z : m.hidden) o << L"hide " << std::hex << z << std::dec << L'\n';
         }
         o << L'\n';
     }
@@ -380,11 +369,7 @@ Config Parse(const std::wstring& text) {
             Hotkey hk;
             ls >> std::hex >> z >> std::dec >> hk.mods >> hk.vk;
             if (ls) cur->hotkeys[z] = hk;
-        } else if (word == L"hide") {
-            uint64_t z = 0;
-            ls >> std::hex >> z;
-            if (ls) cur->hidden.insert(z);
-        }
+        }   // "hide" lines from earlier builds are ignored
     }
     if (c.layouts.empty()) c.layouts.push_back({});
     for (auto& layout : c.layouts)

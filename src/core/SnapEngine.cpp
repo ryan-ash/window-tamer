@@ -20,7 +20,7 @@ int SnapEngine::MonitorAt(int x, int y) const {
     return best;
 }
 
-std::vector<IconPos> IconCenters(const MonitorLayout& m, int R, bool includeHidden) {
+std::vector<IconPos> IconCenters(const MonitorLayout& m, int R) {
     const int n = (int)m.zones.size();
     std::vector<IconPos> pos(n);
     for (int i = 0; i < n; ++i) { Rect r = m.ZoneRect(m.zones[i]); pos[i] = { r.CenterX(), r.CenterY() }; }
@@ -30,7 +30,7 @@ std::vector<IconPos> IconCenters(const MonitorLayout& m, int R, bool includeHidd
     std::vector<int> group(n);
     std::iota(group.begin(), group.end(), 0);
     auto root = [&](int i) { while (group[i] != i) i = group[i] = group[group[i]]; return i; };
-    auto shown = [&](int i) { return includeHidden || !m.zones[i].hidden; };
+    auto shown = [](int) { return true; };
     for (int i = 0; i < n; ++i)
         for (int j = i + 1; j < n; ++j)
             if (shown(i) && shown(j) && std::abs(pos[i].x - pos[j].x) < hStep && std::abs(pos[i].y - pos[j].y) < vStep)
@@ -66,7 +66,7 @@ std::vector<IconPos> IconCenters(const MonitorLayout& m, int R, bool includeHidd
 }
 
 bool SnapEngine::OnIcon(const MonitorLayout& m, const Zone& z, int x, int y) const {
-    IconPos c = IconCenters(m, s_.iconRadiusPx, false)[&z - m.zones.data()];
+    IconPos c = IconCenters(m, s_.iconRadiusPx)[&z - m.zones.data()];
     return std::abs(x - c.x) + std::abs(y - c.y) <= s_.iconRadiusPx;
 }
 
@@ -91,7 +91,7 @@ SnapResult SnapEngine::Evaluate(const Rect& start, const Rect& cur, int cx, int 
     // 1) Move + cursor on a zone's rhombus => fill that zone.
     if (isMove) {
         for (int i = 0; i < (int)m.zones.size(); ++i) {
-            if (!m.zones[i].hidden && OnIcon(m, m.zones[i], cx, cy)) {
+            if (OnIcon(m, m.zones[i], cx, cy)) {
                 res.kind = SnapKind::FillZone;
                 res.zone = i;
                 res.target = m.ZoneRect(m.zones[i]);

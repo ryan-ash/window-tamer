@@ -1,7 +1,7 @@
 // Full virtual-screen overlay.
 //  Drag mode: click-through, shows zones + what the dragged window will snap to.
 //  Edit mode: interactive; drag rulers (out of a screen edge = new one, back to the edge = gone),
-//             hover a zone + press keys to bind a hotkey, the eye next to a zone hides it, X to close.
+//             hover a zone + press keys to bind a hotkey, X to close.
 //  Pick mode: interactive; click a zone (or press its key) to send the focused window there.
 #pragma once
 #include "LayeredWnd.h"
@@ -79,10 +79,7 @@ private:
     CPoint ToScreen(CPoint client) const { return client + frameRect_.TopLeft(); }
     RulerHit HitRuler(CPoint screen) const;
     EdgeHit HitEdge(CPoint screen) const;
-    bool HitEye(CPoint screen, int& mon, int& zone) const;
-    wt::Rect EyeRect(const wt::MonitorLayout& m, const wt::Zone& z) const;
     wt::IconPos Icon(const wt::MonitorLayout& m, const wt::Zone& z) const;   // spread when icons overlap
-    bool Shows(const wt::Zone& z) const { return edit_ || !z.hidden; }
     bool TabsShown() const { return layouts_ && !layouts_->empty() && (edit_ || tabCount_ > 1); }
     void TabTriangle(int i, Gdiplus::PointF out[3], Gdiplus::PointF* centroid = nullptr) const;   // screen px
     wt::Rect TrashRect(int i) const;
@@ -107,7 +104,6 @@ private:
     bool dragging_ = false;
     EdgeHit pendingNew_, hoverEdge_;   // pulling a new ruler out of a screen edge
     bool removeArmed_ = false;         // dragged ruler is back at an edge: dropping removes it
-    int hoverEyeMon_ = -1, hoverEyeZone_ = -1;
     std::vector<std::wstring> lost_;
     int tabCount_ = 1, tabActive_ = 0;
     int hoverTab_ = -1, hoverTrash_ = -1;

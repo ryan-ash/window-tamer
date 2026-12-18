@@ -11,7 +11,6 @@ constexpr int kRulerGrab = 8;          // px either side of a ruler that grabs i
 constexpr int kCloseSize = 44;
 constexpr int kEdgeGrab = 10;          // px from a screen edge that pulls out a new ruler
 constexpr int kRemovePx = 20;          // a ruler dropped this close to an edge is removed
-constexpr int kEyeSize = 22;
 // Layout tabs: ~32px triangles, alternating up/down, interlocked with a ~6px gap. Down ones are
 // dropped by a third of the height so every centroid (and number) sits on one line.
 constexpr float kTabW = 36, kTabH = 32;
@@ -37,21 +36,6 @@ void DrawBin(Graphics& g, RectF r, const Color& col) {
     g.DrawLine(&pen, cx, r.Y + 7, cx, r.GetBottom() - 2.5f);
 }
 
-// Eye button: open = zone shown while dragging, crossed = hidden.
-void DrawEye(Graphics& g, RectF r, bool hidden, bool hot) {
-    SolidBrush bg(hot ? theme::CloseBgHover : theme::CloseBg);
-    g.FillEllipse(&bg, r);
-    const Color col = hot ? theme::Text : hidden ? Color(150, 150, 150, 160) : theme::CloseX;
-    const REAL cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
-    Pen pen(col, 1.6f);
-    GraphicsPath lid;
-    lid.AddBezier(cx - 7, cy, cx - 3, cy - 5.5f, cx + 3, cy - 5.5f, cx + 7, cy);
-    lid.AddBezier(cx + 7, cy, cx + 3, cy + 5.5f, cx - 3, cy + 5.5f, cx - 7, cy);
-    g.DrawPath(&pen, &lid);
-    SolidBrush pupil(col);
-    g.FillEllipse(&pupil, cx - 2.2f, cy - 2.2f, 4.4f, 4.4f);
-    if (hidden) { Pen cross(col, 1.8f); g.DrawLine(&cross, cx - 7, cy + 6, cx + 7, cy - 6); }
-}
 
 RectF Local(const wt::Rect& r, const CRect& origin) {
     return RectF(REAL(r.left - origin.left), REAL(r.top - origin.top), REAL(r.Width()), REAL(r.Height()));
@@ -93,7 +77,6 @@ void COverlayWnd::Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius,
     dragging_ = hoverClose_ = hoverEdit_ = hoverSettings_ = false;
     pendingNew_ = hoverEdge_ = {};
     removeArmed_ = false;
-    hoverEyeMon_ = hoverEyeZone_ = -1;
     hoverTab_ = hoverTrash_ = -1;
 
     // Drag mode lets every click through; edit and pick modes take mouse + keyboard.
@@ -240,25 +223,9 @@ COverlayWnd::EdgeHit COverlayWnd::HitEdge(CPoint p) const {
 }
 
 wt::IconPos COverlayWnd::Icon(const wt::MonitorLayout& m, const wt::Zone& z) const {
-    return wt::IconCenters(m, iconRadius_, edit_)[&z - m.zones.data()];
+    return wt::IconCenters(m, iconRadius_)[&z - m.zones.data()];
 }
 
-wt::Rect COverlayWnd::EyeRect(const wt::MonitorLayout& m, const wt::Zone& z) const {
-    wt::IconPos c = Icon(m, z);
-    int x = c.x - iconRadius_ - 8 - kEyeSize, y = c.y - kEyeSize / 2;
-    return { x, y, x + kEyeSize, y + kEyeSize };
-}
-
-bool COverlayWnd::HitEye(CPoint p, int& mon, int& zone) const {
-    if (!edit_) return false;
-    for (int mi = 0; mi < (int)layouts_->size(); ++mi) {
-        const auto& m = (*layouts_)[mi];
-        if (!m.workArea.Contains(p.x, p.y)) continue;
-        for (int zi = 0; zi < (int)m.zones.size(); ++zi)
-            if (EyeRect(m, m.zones[zi]).Contains(p.x, p.y)) { mon = mi; zone = zi; return true; }
-    }
-    return false;
-}
 
 // ---------- layout tabs ----------
 
@@ -309,7 +276,7 @@ void COverlayWnd::Refresh() {
     pendingNew_ = {};
     removeArmed_ = false;
     snap_ = {};
-    hoverMon_ = hoverZone_ = hoverEyeMon_ = hoverEyeZone_ = -1;
+    hoverMon_ = hoverZone_ = -1;
     hoverRuler_ = dragRuler_ = {};
     if (edit_ || pick_) {
         CPoint p;
@@ -359,24 +326,20 @@ void COverlayWnd::UpdateHover(CPoint p) {
         const auto& m = (*layouts_)[mi];
         if (!m.workArea.Contains(p.x, p.y)) continue;
         for (int zi = 0; zi < (int)m.zones.size(); ++zi) {
-            if (!Shows(m.zones[zi])) continue;
-            wt::IconPos c = Icon(m, m.zones[zi]);
+                        wt::IconPos c = Icon(m, m.zones[zi]);
             long long dx = p.x - c.x, dy = p.y - c.y, d = dx * dx + dy * dy;
             if (d < bestD) { bestD = d; mon = mi; zone = zi; }
         }
     }
     RulerHit ruler = edit_ ? HitRuler(p) : RulerHit{};
     EdgeHit edge = edit_ && ruler.monitor < 0 ? HitEdge(p) : EdgeHit{};
-    int eyeMon = -1, eyeZone = -1;
-    HitEye(p, eyeMon, eyeZone);
     bool close = CloseButtonRect().PtInRect(p) != FALSE;
     bool editBtn = EditButtonRect().PtInRect(p) != FALSE;
     bool setBtn = SettingsButtonRect().PtInRect(p) != FALSE;
     const int tab = TabAt(p), trash = TrashAt(p);
     if (close || editBtn || setBtn || tab >= 0 || trash >= 0) { mon = zone = -1; edge = {}; ruler = {}; }   // over a button: no zone under it
-    if (edge.monitor != hoverEdge_.monitor || edge.vertical != hoverEdge_.vertical ||
-        eyeMon != hoverEyeMon_ || eyeZone != hoverEyeZone_ || tab != hoverTab_ || trash != hoverTrash_) {
-        hoverEdge_ = edge; hoverEyeMon_ = eyeMon; hoverEyeZone_ = eyeZone; hoverTab_ = tab; hoverTrash_ = trash;
+    if (edge.monitor != hoverEdge_.monitor || edge.vertical != hoverEdge_.vertical || tab != hoverTab_ || trash != hoverTrash_) {
+        hoverEdge_ = edge; hoverTab_ = tab; hoverTrash_ = trash;
         Render();
     }
 
@@ -447,13 +410,6 @@ void COverlayWnd::OnLButtonDown(UINT, CPoint pt) {
         if (hoverZone_ >= 0) Pick(hoverMon_, hoverZone_);
         return;
     }
-    int eyeMon, eyeZone;
-    if (HitEye(p, eyeMon, eyeZone)) {   // show / hide this zone while dragging
-        (*layouts_)[eyeMon].ToggleHidden(eyeZone);
-        if (notify_) notify_->PostMessage(WM_OVERLAY_EDITED);
-        Render();
-        return;
-    }
     RulerHit hit = HitRuler(p);
     if (hit.monitor >= 0) {
         dragRuler_ = hit;
@@ -489,7 +445,7 @@ BOOL COverlayWnd::OnSetCursor(CWnd* wnd, UINT hit, UINT msg) {
         const EdgeHit& e = pendingNew_.monitor >= 0 ? pendingNew_ : hoverEdge_;
         LPCWSTR cur = r.monitor >= 0 && !hoverClose_ ? (r.vertical ? IDC_SIZEWE : IDC_SIZENS)
                     : e.monitor >= 0 ? (e.vertical ? IDC_SIZEWE : IDC_SIZENS)
-                    : hoverClose_ || hoverEdit_ || hoverSettings_ || hoverEyeZone_ >= 0 || hoverTab_ >= 0 || hoverTrash_ >= 0
+                    : hoverClose_ || hoverEdit_ || hoverSettings_ || hoverTab_ >= 0 || hoverTrash_ >= 0
                         ? IDC_HAND : IDC_ARROW;
         ::SetCursor(::LoadCursorW(nullptr, cur));
         return TRUE;
@@ -563,9 +519,6 @@ void COverlayWnd::DrawEditExtras(Graphics& g) {
     const wchar_t* hint = !edit_ ? nullptr
         : dragging_ ? (removeArmed_ ? L"Let go to remove this ruler" : nullptr)
         : pendingNew_.monitor >= 0 || hoverEdge_.monitor >= 0 ? L"Drag out of the edge to add a ruler"
-        : hoverEyeZone_ >= 0 ? ((*layouts_)[hoverEyeMon_].zones[hoverEyeZone_].hidden
-                                 ? L"Hidden while dragging, its shortcut still works. Click to show it."
-                                 : L"Click to hide this zone while dragging (its shortcut keeps working)")
         : nullptr;
     if (hint) {
         const wt::Rect& wa = (*layouts_)[0].workArea;
@@ -711,15 +664,6 @@ void COverlayWnd::Render() {
                         g.FillRectangle(&handle, area.X + area.Width / 2 - 20, y - 4, 40.0f, 8.0f);
                     }
                 };
-                // Hidden zones: dimmed and hatched (#2a2a2e at 0.3 with diagonal stripes).
-                SolidBrush hiddenFill(Color(77, 0x2a, 0x2a, 0x2e));
-                HatchBrush stripes(HatchStyleWideUpwardDiagonal, Color(70, 150, 150, 160), Color(0, 0, 0, 0));
-                for (const auto& z : m.zones)
-                    if (z.hidden) {
-                        RectF zr = Local(m.ZoneRect(z), o);
-                        g.FillRectangle(&hiddenFill, zr);
-                        g.FillRectangle(&stripes, zr);
-                    }
                 // Edge bands: rulers are pulled out of any monitor edge, so show where that works.
                 {
                     const EdgeHit& on = pendingNew_.monitor >= 0 ? pendingNew_ : hoverEdge_;
@@ -785,11 +729,6 @@ void COverlayWnd::Render() {
             }
 
             for (int zi = 0; zi < (int)m.zones.size(); ++zi) {
-                if (!Shows(m.zones[zi])) continue;
-                if (edit_) {
-                    wt::Rect er = EyeRect(m, m.zones[zi]);
-                    DrawEye(g, Local(er, o), m.zones[zi].hidden, hoverEyeMon_ == mi && hoverEyeZone_ == zi);
-                }
                 bool active = pick_ ? (hoverMon_ == mi && hoverZone_ == zi)
                                     : !edit_ && snap_.kind == wt::SnapKind::FillZone && snap_.monitor == mi && snap_.zone == zi;
                 bool hover = edit_ && !dragging_ && hoverMon_ == mi && hoverZone_ == zi;
