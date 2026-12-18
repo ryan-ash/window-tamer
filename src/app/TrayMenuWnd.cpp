@@ -17,9 +17,9 @@ constexpr int kCaptionPadX = 130;     // room for captions wider than the page
 
 // Palette: hue across, lightness down, a grey row at the bottom.
 constexpr int kPalN = 7;
-// 30%..100% in 10% steps swept left to right (neighbours differ by 10-20%); Back in the middle.
+// 30%..100% in 10% steps; Back at the bottom.
 const int kOpacityPct[8] = { 30, 40, 50, 60, 70, 80, 90, 100 };
-const int kOpacitySlot[8] = { 3, 1, 6, 0, 8, 2, 7, 5 };   // far-left -> far-right, each column top then bottom
+const int kOpacitySlot[8] = { 3, 1, 0, 6, 4, 2, 7, 5 };   // 50 / 40 80 / 30 70 100 / 60 90 / back
 int PctToAlpha(int pct) { return (pct * 255 + 50) / 100; }
 
 // Minimal pixel gradient: columns of square pixels getting more solid left to right.
@@ -381,7 +381,7 @@ void CTrayMenuWnd::BuildPage() {
             items_.push_back({ Kind::OpacityLevel, p.X, p.Y, kR, PctToAlpha(kOpacityPct[i]),
                                std::to_wstring(kOpacityPct[i]) + L"%" });
         }
-        items_.push_back({ Kind::Back, pts[4].X, pts[4].Y, kR, 0, L"Back" });
+        items_.push_back({ Kind::Back, pts[8].X, pts[8].Y, kR, 0, L"Back" });
         break;
     }
     case Page::Accent:
