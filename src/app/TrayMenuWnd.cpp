@@ -572,11 +572,17 @@ void CTrayMenuWnd::DrawItem(Graphics& g, const Item& it, bool hot) {
     PointF c = ToLocal(it.x, it.y);
     PointF d[4];
     Diamond(c, it.r, d);
-    DrawGlow(g, c, it.r);
+    if (it.kind != Kind::Emblem) DrawGlow(g, c, it.r);
 
     const bool listening = it.kind == Kind::Shortcut && it.arg == listening_;
     const bool lit = (it.kind == Kind::Edit && editActive_) || listening;
 
+    if (it.kind == Kind::Emblem) {   // page marker, not a button: flat, faint, no glow
+        SolidBrush fill(theme::MenuSlot);
+        g.FillPolygon(&fill, d, 4);
+        DrawGear(g, c, Color(55, 220, 220, 225));
+        return;
+    }
     if (it.kind == Kind::Swatch) {
         const bool current = unsigned(it.arg) == (page_ == Page::Accent ? accent_ : frame_);
         SolidBrush fill{ Color(ARGB(unsigned(it.arg))) };
