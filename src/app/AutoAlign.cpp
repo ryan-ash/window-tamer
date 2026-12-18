@@ -11,6 +11,7 @@ constexpr ULONGLONG kRecheckMs = 600;    // apps that move themselves after show
 constexpr ULONGLONG kSaveEveryMs = 2000; // positions.txt at most this often
 constexpr UINT kTickMs = 100;
 constexpr int kRefillTol = 30;
+constexpr ULONGLONG kSettleMs = 300;     // apps size/move new windows right after showing them
 const wchar_t* kCacheFile = L"positions.txt";
 const wchar_t* kExcludeFile = L"autoalign-exclude.txt";
 
@@ -42,6 +43,21 @@ void CAutoAlign::Start(LayoutsFn layouts) {
     layouts_ = std::move(layouts);
     cache_ = wt::ParseCache(winutil::LoadDataText(kCacheFile));
     LoadExcludes();
+    log_ = winutil::LoadDword(L"AutoAlignLog", 0) != 0;
+}
+
+void CAutoAlign::Log(const wchar_t* fmt, ...) {
+    if (!log_) return;
+    wchar_t buf[600];
+    va_list ap;
+    va_start(ap, fmt);
+    vswprintf_s(buf, fmt, ap);
+    va_end(ap);
+    SYSTEMTIME t;
+    ::GetLocalTime(&t);
+    wchar_t line[700];
+    swprintf_s(line, L"%02d:%02d:%02d.%03d %s\r\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, buf);
+    winutil::AppendDataText(L"autoalign.log", line);
 }
 
 void CAutoAlign::Stop() {
@@ -78,12 +94,16 @@ void CAutoAlign::Hook(bool on) {
         if (!objHook_)   // destroy, show, hide
             objHook_ = ::SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, nullptr, EventProc, 0, 0,
                                          WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        if (!cloakHook_)   // Firefox and others show new windows cloaked, then uncloak them
+            cloakHook_ = ::SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, nullptr, EventProc, 0, 0,
+                                           WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         if (!minHook_)
             minHook_ = ::SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, nullptr, EventProc, 0, 0,
                                          WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     } else {
         if (objHook_) { ::UnhookWinEvent(objHook_); objHook_ = nullptr; }
         if (minHook_) { ::UnhookWinEvent(minHook_); minHook_ = nullptr; }
+        if (cloakHook_) { ::UnhookWinEvent(cloakHook_); cloakHook_ = nullptr; }
     }
 }
 
@@ -91,7 +111,8 @@ void CALLBACK CAutoAlign::EventProc(HWINEVENTHOOK, DWORD evt, HWND hwnd, LONG id
     // Cheapest checks first: these fire for carets, cursors and every child control.
     if (!self_ || !self_->enabled_ || idObj != OBJID_WINDOW || idChild != CHILDID_SELF || !hwnd) return;
     switch (evt) {
-    case EVENT_OBJECT_SHOW:    self_->OnShow(hwnd, false); break;
+    case EVENT_OBJECT_SHOW:
+    case EVENT_OBJECT_UNCLOAKED: self_->OnShow(hwnd, false); break;
     case EVENT_OBJECT_HIDE:    self_->OnHide(hwnd); break;
     case EVENT_OBJECT_DESTROY: self_->OnDestroy(hwnd); break;
     case EVENT_SYSTEM_MINIMIZESTART:
@@ -109,6 +130,7 @@ void CAutoAlign::OnForeground(HWND hwnd) {
 
 void CAutoAlign::OnMoveSizeStart(HWND hwnd) {
     std::erase_if(checks_, [&](const Check& c) { return c.hwnd == hwnd; });
+    std::erase_if(settles_, [&](const Settle& s) { return s.hwnd == hwnd; });
 }
 
 void CAutoAlign::OnMoveSizeEnd(HWND hwnd) {
@@ -117,10 +139,11 @@ void CAutoAlign::OnMoveSizeEnd(HWND hwnd) {
 
 // ---------- tracking ----------
 
-bool CAutoAlign::Eligible(HWND hwnd) const {
+bool CAutoAlign::Eligible(HWND hwnd, bool adopt) const {
     if (!winutil::IsSnappable(hwnd) || ::GetWindow(hwnd, GW_OWNER)) return false;   // no dialogs
     LONG_PTR st = ::GetWindowLongPtrW(hwnd, GWL_STYLE);
     if ((st & WS_CAPTION) != WS_CAPTION || (st & WS_CHILD)) return false;          // no borderless / games
+    if (adopt) return true;   // windows on other virtual desktops are cloaked: adopt them too
     BOOL cloaked = FALSE;
     ::DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof cloaked);
     return !cloaked;
@@ -155,11 +178,15 @@ CAutoAlign::App* CAutoAlign::AppOf(HWND hwnd, std::wstring* key) {
 }
 
 void CAutoAlign::OnShow(HWND hwnd, bool adopt) {
-    if (owner_.count(hwnd) || !Eligible(hwnd)) return;
+    if (owner_.count(hwnd) || !Eligible(hwnd, adopt)) return;
     std::wstring key = winutil::ProcessPath(hwnd);
     if (key.empty() || Excluded(key)) return;
 
     App& a = apps_[key];
+    if (!adopt) {
+        wt::Rect f = winutil::VisibleFrame(hwnd);
+        Log(L"show %p %s  %d,%d %dx%d  open=%d", hwnd, key.c_str(), f.left, f.top, f.Width(), f.Height(), int(a.wins.size()));
+    }
     // Windows we never saw close (missed event): drop them, as if they had closed.
     std::erase_if(a.wins, [&](const Win& w) {
         if (::IsWindow(w.hwnd)) return false;
@@ -183,17 +210,21 @@ void CAutoAlign::OnShow(HWND hwnd, bool adopt) {
             a.before = { sizeof a.before };
             ::GetWindowPlacement(hwnd, &a.before);
             a.applied = ApplyCached(hwnd, c->second);
-        }
+            Log(L"  first window: cached %d,%d-%d,%d max=%d zone=%llx -> %s", c->second.normal.left, c->second.normal.top,
+                c->second.normal.right, c->second.normal.bottom, int(c->second.maximized), c->second.zone, a.applied ? L"applied" : L"failed");
+        } else Log(L"  first window: nothing cached");
         ArmTimer();
     } else if (now < a.graceUntil) {   // several windows at once = a session restore: hands off
         if (++a.graceCount == 2 && a.applied && ::IsWindow(a.wins[0].hwnd)) {
             HWND first = a.wins[0].hwnd;
             std::erase_if(checks_, [&](const Check& c) { return c.hwnd == first; });
             ::SetWindowPlacement(first, &a.before);
+            Log(L"  2nd window in grace: undid the cached move");
         }
         a.applied = false;
     } else {
-        Refill(hwnd);
+        settles_.push_back({ hwnd, now + kSettleMs });   // decide once the app has placed it
+        ArmTimer();
     }
     Snapshot(hwnd);
 }
@@ -207,6 +238,7 @@ void CAutoAlign::OnDestroy(HWND hwnd) {
     App* a = AppOf(hwnd, &key);
     owner_.erase(hwnd);
     std::erase_if(checks_, [&](const Check& c) { return c.hwnd == hwnd; });
+    std::erase_if(settles_, [&](const Settle& s) { return s.hwnd == hwnd; });
     if (!a) return;
     auto it = std::find_if(a->wins.begin(), a->wins.end(), [&](const Win& w) { return w.hwnd == hwnd; });
     if (it == a->wins.end()) return;
@@ -277,12 +309,23 @@ bool CAutoAlign::ApplyCached(HWND hwnd, const wt::CachedPos& c) {
 }
 
 void CAutoAlign::Refill(HWND hwnd) {
-    if (!layouts_ || ::IsZoomed(hwnd) || ::IsIconic(hwnd)) return;
+    if (!layouts_ || ::IsZoomed(hwnd) || ::IsIconic(hwnd)) { Log(L"  refill %p: maximized/minimized, skip", hwnd); return; }
     const wt::Rect f = winutil::VisibleFrame(hwnd);
     for (const auto& m : layouts_()) {
         if (!m.workArea.Contains(f.CenterX(), f.CenterY())) continue;
         int zi = wt::RefillZone(m, f, kRefillTol);
-        if (zi < 0) return;
+        if (zi < 0) {
+            // closest zone, for the log: worst edge distance
+            int bestWorst = INT_MAX; std::wstring bestName;
+            for (const auto& z : m.zones) {
+                wt::Rect r = m.ZoneRect(z);
+                int w = (std::max)({ std::abs(r.left - f.left), std::abs(r.top - f.top), std::abs(r.right - f.right), std::abs(r.bottom - f.bottom) });
+                if (!z.maximize && w < bestWorst) { bestWorst = w; bestName = z.name; }
+            }
+            Log(L"  refill %p at %d,%d %dx%d: no zone (closest %s, worst edge %d px)", hwnd, f.left, f.top, f.Width(), f.Height(), bestName.c_str(), bestWorst);
+            return;
+        }
+        Log(L"  refill %p -> %s", hwnd, m.zones[zi].name.c_str());
         const wt::Rect target = m.ZoneRect(m.zones[zi]);
         if (target == f) return;
         winutil::MoveVisibleFrameTo(hwnd, target);
@@ -312,12 +355,18 @@ void CAutoAlign::Tick() {
         if (a.graceUntil) { if (now >= a.graceUntil) a.graceUntil = 0; else pending = true; }
 
     // Firefox, Chrome, VS Code and friends put themselves back after showing: reapply once, then leave it.
+    std::vector<Settle> settled;
+    std::erase_if(settles_, [&](const Settle& s) { if (s.due > now) return false; settled.push_back(s); return true; });
+    for (const auto& s : settled) if (::IsWindow(s.hwnd) && owner_.count(s.hwnd)) { Refill(s.hwnd); Snapshot(s.hwnd); }
+    pending |= !settles_.empty();
+
     std::vector<Check> due;
     std::erase_if(checks_, [&](const Check& c) { if (c.due > now) return false; due.push_back(c); return true; });
     for (const auto& c : due)
         if (::IsWindow(c.hwnd) && !::IsZoomed(c.hwnd) && !::IsIconic(c.hwnd) &&
             !Close(winutil::VisibleFrame(c.hwnd), c.target, 2)) {
             winutil::MoveVisibleFrameTo(c.hwnd, c.target);
+            Log(L"  recheck %p: it moved itself, put back", c.hwnd);
             Snapshot(c.hwnd);
         }
     pending |= !checks_.empty();

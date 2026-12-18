@@ -165,6 +165,17 @@ void SaveDataText(const wchar_t* name, const std::wstring& text) {
         f.Write(utf8.data(), UINT(utf8.size()));
 }
 
+void AppendDataText(const wchar_t* name, const std::wstring& text) {
+    int n = ::WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0, nullptr, nullptr);
+    std::string utf8(n, '\0');
+    ::WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), utf8.data(), n, nullptr, nullptr);
+    HANDLE h = ::CreateFileW(DataPath(name, true).c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD w = 0;
+    ::WriteFile(h, utf8.data(), DWORD(utf8.size()), &w, nullptr);
+    ::CloseHandle(h);
+}
+
 bool DataFileExists(const wchar_t* name) {
     return ::GetFileAttributesW(DataPath(name, false).c_str()) != INVALID_FILE_ATTRIBUTES;
 }

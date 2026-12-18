@@ -55,6 +55,7 @@ void SaveLayoutText(const std::wstring& text);
 std::wstring LoadDataText(const wchar_t* name);
 void SaveDataText(const wchar_t* name, const std::wstring& text);
 bool DataFileExists(const wchar_t* name);
+void AppendDataText(const wchar_t* name, const std::wstring& text);
 
 // Lower-case exe path of the process that owns the window ("" if it can't be opened).
 std::wstring ProcessPath(HWND hwnd);

@@ -38,6 +38,7 @@ private:
         WINDOWPLACEMENT before{};     // ...and this is where the app had put it (for undo)
     };
     struct Check { HWND hwnd; ULONGLONG due; wt::Rect target; };
+    struct Settle { HWND hwnd; ULONGLONG due; };   // new window after the grace: look once it has settled
 
     static void CALLBACK EventProc(HWINEVENTHOOK, DWORD evt, HWND hwnd, LONG idObj, LONG idChild, DWORD, DWORD);
     static void CALLBACK TimerProc(HWND, UINT, UINT_PTR, DWORD);
@@ -50,7 +51,7 @@ private:
     void ArmTimer();
     void SaveSoon() { dirty_ = true; ArmTimer(); }
 
-    bool Eligible(HWND hwnd) const;
+    bool Eligible(HWND hwnd, bool adopt) const;
     bool Excluded(const std::wstring& exe) const;
     void LoadExcludes();
     bool ApplyCached(HWND hwnd, const wt::CachedPos& c);
@@ -61,13 +62,16 @@ private:
     static CAutoAlign* self_;
     LayoutsFn layouts_;
     bool enabled_ = false;
-    HWINEVENTHOOK objHook_ = nullptr, minHook_ = nullptr;
+    HWINEVENTHOOK objHook_ = nullptr, minHook_ = nullptr, cloakHook_ = nullptr;
     UINT_PTR timer_ = 0;
 
     wt::PositionCache cache_;
     std::map<std::wstring, App> apps_;
     std::map<HWND, std::wstring> owner_;   // hwnd -> app key
     std::vector<Check> checks_;
+    std::vector<Settle> settles_;
+    bool log_ = false;                     // HKCU\Software\WindowTamer\AutoAlignLog = 1 -> autoalign.log
+    void Log(const wchar_t* fmt, ...);
     std::vector<std::wstring> excludes_;   // wildcard patterns on the exe file name
     bool dirty_ = false;
     ULONGLONG lastSave_ = 0;
