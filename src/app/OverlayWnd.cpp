@@ -136,7 +136,7 @@ void COverlayWnd::UpdateDrag(const wt::SnapResult& snap, const wt::Rect& window)
 }
 
 // Settings > Opacity: the drag overlay, click-through and without a window frame, at `alpha`.
-void COverlayWnd::ShowPreview(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, BYTE alpha, bool sample) {
+void COverlayWnd::ShowPreview(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, BYTE alpha, bool sample, const wt::Rect* window) {
     if (edit_ || pick_) return;
     previewing_ = true;
     target_.reset();
@@ -151,7 +151,7 @@ void COverlayWnd::ShowPreview(const std::vector<wt::MonitorLayout>& layouts, int
         snap_.target = m.ZoneRect(m.zones[0]);
         wt::Rect w = snap_.target;
         const int dx = w.Width() / 5, dy = w.Height() / 5;
-        target_ = wt::Rect{ w.left + dx, w.top + dy, w.right - dx / 2, w.bottom - dy / 2 };
+        target_ = window ? *window : wt::Rect{ w.left + dx, w.top + dy, w.right - dx / 2, w.bottom - dy / 2 };
         Render();
     }
 }

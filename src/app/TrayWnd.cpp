@@ -241,7 +241,11 @@ LRESULT CTrayWnd::OnMenuOpacity(WPARAM what, LPARAM alpha) {
     if (overlay_.IsPreviewing()) overlay_.SetPreviewOpacity(BYTE(alpha));
     else if (!editing_ && !dragged_ && !overlay_.IsPicking()) {
         RebuildLayouts();
-        overlay_.ShowPreview(layouts_, engine_->Settings().iconRadiusPx, BYTE(alpha), what == 3);
+        // Colour pages outline the window the picker would grab (the last active one), if there is one.
+        std::optional<wt::Rect> win;
+        if (lastActive_ && ::IsWindow(lastActive_) && winutil::IsSnappable(lastActive_) && !::IsIconic(lastActive_))
+            win = winutil::VisibleFrame(lastActive_);
+        overlay_.ShowPreview(layouts_, engine_->Settings().iconRadiusPx, BYTE(alpha), what == 3, win ? &*win : nullptr);
         menu_.SetWindowPos(&CWnd::wndTopMost, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // keep the page above it
     }
     return 0;

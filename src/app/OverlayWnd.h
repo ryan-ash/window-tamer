@@ -26,7 +26,8 @@ public:
     void UpdateDrag(const wt::SnapResult& snap, const wt::Rect& window);
     void HideDrag();
     void SetUserOpacity(BYTE a) { userOpacity_ = a; }   // picker + drag overlay
-    void ShowPreview(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, BYTE alpha, bool sample = false);
+    void ShowPreview(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, BYTE alpha, bool sample = false,
+                     const wt::Rect* window = nullptr);   // window: the real one to outline
     void SetPreviewOpacity(BYTE alpha);
     void HidePreview();
     bool IsPreviewing() const { return previewing_; }

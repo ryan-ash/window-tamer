@@ -1,4 +1,4 @@
-// Dark-mode palette for everything we draw. ARGB.
+﻿// Dark-mode palette for everything we draw. ARGB.
 #pragma once
 
 namespace theme {
@@ -7,12 +7,12 @@ inline const Color Dim           {175,  10,  10,  14};  // screen tint
 inline const Color Guide         {150, 120, 120, 130};  // zone edges
 inline const Color Ruler         {230, 190, 190, 200};  // draggable lines in edit mode
 // User-customizable (Settings > colours). Accent = hover / selection colour.
-inline const Gdiplus::ARGB DefaultAccent = 0xFF9EDDB0;   // soft pastel mint
-inline const Gdiplus::ARGB DefaultFrame  = 0xFF5FA8B3;   // muted cyan: the window being placed
+inline const Gdiplus::ARGB DefaultAccent = 0xFF1E3C67;   // deep blue
+inline const Gdiplus::ARGB DefaultFrame  = 0xFF969696;   // grey: the window being placed
 inline Color Accent        {DefaultAccent};
-inline Color ZoneHighlight { 60, 158, 221, 176};
+inline Color ZoneHighlight { 60,  30,  60, 103};
 inline Color TargetFrame   {DefaultFrame};
-inline Color ZoneHover     { 35, 158, 221, 176};
+inline Color ZoneHover     { 35,  30,  60, 103};
 inline void SetAccent(Gdiplus::ARGB c) {
     Accent = Color(c);
     ZoneHighlight = Color(60, Accent.GetR(), Accent.GetG(), Accent.GetB());
