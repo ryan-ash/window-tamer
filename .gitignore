@@ -37,6 +37,7 @@ x86/
 *.VC.db
 *.VC.opendb
 ipch/
+*.code-workspace
 
 # Python
 __pycache__/
