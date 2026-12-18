@@ -421,7 +421,7 @@ LRESULT CTrayWnd::OnOverlayLayoutDel(WPARAM index, LPARAM) {   // later tabs mov
 
 bool CTrayWnd::OnLayoutKey(const wt::Hotkey& hk) {
     if (hk.mods || !(dragged_ || editing_ || overlay_.IsPicking())) return false;
-    int n = hk.vk >= '1' && hk.vk <= '9' ? hk.vk - '0' : hk.vk >= VK_NUMPAD1 && hk.vk <= VK_NUMPAD9 ? hk.vk - VK_NUMPAD0 : 0;
+    int n = hk.vk >= '1' && hk.vk <= '9' ? hk.vk - '0' : 0;   // top-row digits only: Num1..9 stay free for zones
     if (n) {
         if (n > (int)config_.layouts.size()) return false;
         PostMessage(WM_OVERLAY_LAYOUT, n - 1);

@@ -166,7 +166,19 @@ int main() {
     auto ic = IconCenters(ov, 36, false);
     for (size_t i = 0; i < ic.size(); ++i)
         for (size_t j = i + 1; j < ic.size(); ++j)
-            CHECK(std::abs(ic[i].x - ic[j].x) + std::abs(ic[i].y - ic[j].y) >= 2 * 36 + 8);
+            CHECK(std::abs(ic[i].x - ic[j].x) >= 2 * 36 + 70 || std::abs(ic[i].y - ic[j].y) >= 2 * 36 + 12);
+    {   // exact overlap goes side by side, same height
+        int col2 = -1, full = -1;
+        for (int i = 0; i < (int)ov.zones.size(); ++i) { if (ov.zones[i].name == L"Column 2") col2 = i; if (ov.zones[i].maximize) full = i; }
+        CHECK(col2 >= 0 && full >= 0 && ic[col2].y == ic[full].y && ic[col2].x != ic[full].x);
+    }
+    {   // vertical neighbours stack: a short screen puts Top half / Fullscreen / Bottom half close in y
+        MonitorLayout sh = DefaultLayout({0, 0, 1000, 200});
+        auto s2 = IconCenters(sh, 36, false);
+        for (size_t i = 0; i < s2.size(); ++i)
+            for (size_t j = i + 1; j < s2.size(); ++j)
+                CHECK(std::abs(s2[i].x - s2[j].x) >= 2 * 36 + 70 || std::abs(s2[i].y - s2[j].y) >= 2 * 36 + 12);
+    }
     auto plain = IconCenters(DefaultLayout({0, 0, 1000, 1000}), 36, false);
     CHECK(plain[0].x == 250 && plain[0].y == 250);   // no overlap: icons stay at the zone centre
 

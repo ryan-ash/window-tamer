@@ -25,18 +25,19 @@ std::vector<IconPos> IconCenters(const MonitorLayout& m, int R, bool includeHidd
     std::vector<IconPos> pos(n);
     for (int i = 0; i < n; ++i) { Rect r = m.ZoneRect(m.zones[i]); pos[i] = { r.CenterX(), r.CenterY() }; }
 
-    // Group icons that touch (diamonds: Manhattan distance), transitively.
-    const int touch = 2 * R + 8;
+    // Two icons clash when their boxes (diamond + the key label right of it / the eye left of it) meet.
+    const int hStep = 2 * R + 70, vStep = 2 * R + 12;
     std::vector<int> group(n);
     std::iota(group.begin(), group.end(), 0);
     auto root = [&](int i) { while (group[i] != i) i = group[i] = group[group[i]]; return i; };
     auto shown = [&](int i) { return includeHidden || !m.zones[i].hidden; };
     for (int i = 0; i < n; ++i)
         for (int j = i + 1; j < n; ++j)
-            if (shown(i) && shown(j) && std::abs(pos[i].x - pos[j].x) + std::abs(pos[i].y - pos[j].y) < touch)
+            if (shown(i) && shown(j) && std::abs(pos[i].x - pos[j].x) < hStep && std::abs(pos[i].y - pos[j].y) < vStep)
                 group[root(i)] = root(j);
 
-    const double kPi = 3.14159265358979;
+    // Each clash group is laid out along its own axis around its average spot: side by side when the
+    // icons are apart horizontally (or exactly on top of each other), stacked when they're apart vertically.
     std::vector<IconPos> out = pos;
     for (int g = 0; g < n; ++g) {
         std::vector<int> members;
@@ -44,23 +45,21 @@ std::vector<IconPos> IconCenters(const MonitorLayout& m, int R, bool includeHidd
         const int k = (int)members.size();
         if (k < 2) continue;
         double cx = 0, cy = 0;
-        for (int i : members) { cx += pos[i].x; cy += pos[i].y; }
-        cx /= k; cy /= k;
-        // Keep each icon's own direction from the average (ties: zone order), then even out the angles.
-        std::vector<std::pair<double, int>> byAngle;
-        for (int idx = 0; idx < k; ++idx) {
-            int i = members[idx];
-            double dx = pos[i].x - cx, dy = pos[i].y - cy;
-            double a = (std::abs(dx) + std::abs(dy) < 1) ? 2 * kPi * idx / k - kPi / 2 : std::atan2(dy, dx);
-            byAngle.push_back({ a, i });
+        int x0 = INT_MAX, x1 = INT_MIN, y0 = INT_MAX, y1 = INT_MIN;
+        for (int i : members) {
+            cx += pos[i].x; cy += pos[i].y;
+            x0 = std::min(x0, pos[i].x); x1 = std::max(x1, pos[i].x);
+            y0 = std::min(y0, pos[i].y); y1 = std::max(y1, pos[i].y);
         }
-        std::sort(byAngle.begin(), byAngle.end());
-        // Radius so neighbours on the circle are `touch` apart (diamond corners need the full gap).
-        const double radius = (touch + 8) / (2 * std::sin(kPi / k));
-        const double start = byAngle[0].first;
+        cx /= k; cy /= k;
+        const bool row = (x1 - x0) * vStep >= (y1 - y0) * hStep;   // relative to how much room each axis needs
+        std::stable_sort(members.begin(), members.end(), [&](int a, int b) {
+            return row ? pos[a].x < pos[b].x : pos[a].y < pos[b].y;
+        });
         for (int idx = 0; idx < k; ++idx) {
-            double a = start + 2 * kPi * idx / k;
-            out[byAngle[idx].second] = { int(std::lround(cx + radius * std::cos(a))), int(std::lround(cy + radius * std::sin(a))) };
+            double off = (idx - (k - 1) / 2.0) * (row ? hStep : vStep);
+            out[members[idx]] = row ? IconPos{ int(std::lround(cx + off)), int(std::lround(cy)) }
+                                    : IconPos{ int(std::lround(cx)), int(std::lround(cy + off)) };
         }
     }
     return out;
