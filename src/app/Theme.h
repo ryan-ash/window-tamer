@@ -8,7 +8,7 @@ inline const Color Guide         {150, 120, 120, 130};  // zone edges
 inline const Color Ruler         {230, 190, 190, 200};  // draggable lines in edit mode
 // User-customizable (Settings > colours). Accent = hover / selection colour.
 inline const Gdiplus::ARGB DefaultAccent = 0xFF1E3C67;   // deep blue
-inline const Gdiplus::ARGB DefaultFrame  = 0xFF969696;   // grey: the window being placed
+inline const Gdiplus::ARGB DefaultFrame  = 0xFFF5F5F5;   // near white: the window being placed
 inline Color Accent        {DefaultAccent};
 inline Color ZoneHighlight { 60,  30,  60, 103};
 inline Color TargetFrame   {DefaultFrame};

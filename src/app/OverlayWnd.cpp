@@ -754,11 +754,11 @@ void COverlayWnd::Render() {
             g.DrawRectangle(&ghost, Local(snap_.target, o));
         }
         if (target_ && !edit_) {   // the window we're placing (frame colour, default dark cyan)
-            // 4px, half see-through, drawn just inside the window's edges
-            Pen frame(Color(BYTE(theme::TargetFrame.GetA() / 2), theme::TargetFrame.GetR(), theme::TargetFrame.GetG(),
-                            theme::TargetFrame.GetB()), 4.0f);
+            // 6px at a quarter of its alpha, drawn just inside the window's edges
+            Pen frame(Color(BYTE(theme::TargetFrame.GetA() / 4), theme::TargetFrame.GetR(), theme::TargetFrame.GetG(),
+                            theme::TargetFrame.GetB()), 6.0f);
             RectF r = Local(*target_, o);
-            r.Inflate(-2.0f, -2.0f);
+            r.Inflate(-3.0f, -3.0f);
             g.DrawRectangle(&frame, r);
         }
         if (TabsShown()) DrawTabs(g);
