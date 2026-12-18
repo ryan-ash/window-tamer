@@ -1,7 +1,7 @@
 // Everything behind the tray icon: pages of diamond buttons, the bigger pages as a large
 // diamond with a lattice of smaller diamonds inside it ("diamonds folded into a diamond").
 //   Main       zone picker · settings · edit zones · exit (zig-zag, centred on the mouse x)
-//   Settings   snapping · start with Windows · shortcuts · accent colour · frame colour · back
+//   Settings   snapping · start with Windows · auto-align · shortcuts · colours · opacity · back
 //   Shortcuts  one diamond per zone + the picker; click, press keys (Del clears, Esc cancels)
 //   Colour     a diamond palette for the accent (hover/selection) or the window-frame colour
 #pragma once
@@ -16,7 +16,7 @@
 
 class CTrayMenuWnd : public CLayeredWnd {
 public:
-    enum Command { Picker, Edit, Exit, ToggleSnap, ToggleStartup };
+    enum Command { Picker, Edit, Exit, ToggleSnap, ToggleStartup, ToggleAutoAlign };
 
     // One row on the Shortcuts page. Index 0 is the zone picker, the rest are zones.
     struct Shortcut {
@@ -32,7 +32,7 @@ public:
     void Close();
     void ShowSettings(CPoint anchor);   // straight to the settings page (from the picker overlay)
     void SetEditActive(bool on);     // Edit button lit + menu pinned while editing
-    void SetState(bool snapping, bool startup);
+    void SetState(bool snapping, bool startup, bool autoAlign);
     void SetShortcuts(std::vector<Shortcut> list);
     void SetColors(unsigned accent, unsigned frame);
     void SetOpacity(int alpha) { opacity_ = alpha; if (IsShown()) { BuildPage(); Render(); } }
@@ -50,7 +50,7 @@ protected:
 private:
     enum class Page { Main, Settings, Shortcuts, Accent, Frame, Opacity };
     enum class Kind { Picker, Settings, Edit, Exit, Snap, Startup, ShortcutsNav, AccentNav, FrameNav,
-                      Emblem, Back, Shortcut, Swatch, Reset, OpacityNav, OpacityLevel };
+                      Emblem, Back, Shortcut, Swatch, Reset, OpacityNav, OpacityLevel, AutoAlign };
     struct Item {
         Kind kind;
         float x, y;              // centre, relative to the page centre
@@ -86,7 +86,7 @@ private:
     int hot_ = -1;
     bool editActive_ = false;
     bool tracking_ = false;
-    bool snapping_ = true, startup_ = false;
+    bool snapping_ = true, startup_ = false, autoAlign_ = true;
     unsigned accent_ = 0, frame_ = 0;
     int opacity_ = 179;
     void OnHidden() override;

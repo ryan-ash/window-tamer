@@ -159,6 +159,17 @@ void DrawSnapGlyph(Graphics& g, PointF c, const Color& col) {   // a window snap
     g.DrawLine(&arrow, c.X + 3.5f, c.Y + 2.5f, c.X + 1.5f, c.Y);
 }
 
+// A new window settling into its slot: dashed zone outline, the window inside it.
+void DrawAutoAlignGlyph(Graphics& g, PointF c, const Color& col) {
+    Pen dash(col, 1.4f);
+    dash.SetDashStyle(DashStyleDash);
+    g.DrawRectangle(&dash, c.X - 10, c.Y - 8, 20.0f, 15.0f);
+    SolidBrush fill(col);
+    g.FillRectangle(&fill, c.X - 6.5f, c.Y - 4.5f, 13.0f, 8.0f);
+    Pen arrow(col, 1.6f);
+    g.DrawLine(&arrow, c.X + 10, c.Y - 8, c.X + 6.5f, c.Y - 4.5f);
+}
+
 void DrawPowerGlyph(Graphics& g, PointF c, const Color& col) {
     Pen pen(col, 2.4f);
     pen.SetStartCap(LineCapRound);
@@ -223,9 +234,10 @@ void CTrayMenuWnd::OnDestroy() {
     CLayeredWnd::OnDestroy();
 }
 
-void CTrayMenuWnd::SetState(bool snapping, bool startup) {
+void CTrayMenuWnd::SetState(bool snapping, bool startup, bool autoAlign) {
     snapping_ = snapping;
     startup_ = startup;
+    autoAlign_ = autoAlign;
     if (IsShown()) { BuildPage(); Render(); }
 }
 
@@ -341,7 +353,8 @@ void CTrayMenuWnd::BuildPage() {
         put(4, Kind::Back, L"Back");
         put(5, Kind::FrameNav, L"Window frame colour  " + Hex(frame_));
         put(8, Kind::OpacityNav, L"Overlay opacity  " + std::to_wstring((opacity_ * 100 + 127) / 255) + L"%");
-        slots_ = { pts[6], pts[7] };
+        put(6, Kind::AutoAlign, autoAlign_ ? L"Auto-align new windows: on" : L"Auto-align new windows: off");
+        slots_ = { pts[7] };
         break;
     }
     case Page::Shortcuts: {
@@ -461,6 +474,7 @@ void CTrayMenuWnd::OnLButtonUp(UINT, CPoint pt) {
     case Kind::Settings: Open(Page::Settings); break;
     case Kind::Snap:    notify_->PostMessage(WM_TRAYMENU_COMMAND, ToggleSnap); break;
     case Kind::Startup: notify_->PostMessage(WM_TRAYMENU_COMMAND, ToggleStartup); break;
+    case Kind::AutoAlign: notify_->PostMessage(WM_TRAYMENU_COMMAND, ToggleAutoAlign); break;
     case Kind::ShortcutsNav: Open(Page::Shortcuts); break;
     case Kind::AccentNav: Open(Page::Accent); break;
     case Kind::FrameNav:  Open(Page::Frame); break;
@@ -603,10 +617,13 @@ void CTrayMenuWnd::DrawItem(Graphics& g, const Item& it, bool hot) {
         break;
     }
     case Kind::Snap:
-    case Kind::Startup: {
-        const bool on = it.kind == Kind::Snap ? snapping_ : startup_;
+    case Kind::Startup:
+    case Kind::AutoAlign: {
+        const bool on = it.kind == Kind::Snap ? snapping_ : it.kind == Kind::Startup ? startup_ : autoAlign_;
         const Color& col = on ? (hot ? theme::Accent : glyph) : dim;
-        if (it.kind == Kind::Snap) DrawSnapGlyph(g, c, col); else DrawPowerGlyph(g, c, col);
+        if (it.kind == Kind::Snap) DrawSnapGlyph(g, c, col);
+        else if (it.kind == Kind::Startup) DrawPowerGlyph(g, c, col);
+        else DrawAutoAlignGlyph(g, c, col);
         // state pip in the bottom tip: accent = on, hollow = off
         PointF pip[4];
         Diamond(PointF(c.X, c.Y + it.r - 7), 3.5f, pip);

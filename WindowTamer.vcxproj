@@ -75,6 +75,8 @@
     <ClCompile Include="src\app\TrayMenuWnd.cpp" />
     <ClCompile Include="src\core\Layout.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="src\core\SnapEngine.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="src\core\PositionCache.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="src\app\AutoAlign.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\app\pch.h" />
@@ -87,6 +89,8 @@
     <ClInclude Include="src\app\TrayMenuWnd.h" />
     <ClInclude Include="src\core\Layout.h" />
     <ClInclude Include="src\core\SnapEngine.h" />
+    <ClInclude Include="src\core\PositionCache.h" />
+    <ClInclude Include="src\app\AutoAlign.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="src\app\WindowTamer.rc" />

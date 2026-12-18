@@ -1,5 +1,6 @@
 // Tiny self-contained tests for the pure C++ core. Build: tests\build.cmd
 #include "../src/core/SnapEngine.h"
+#include "../src/core/PositionCache.h"
 #include <cmath>
 #include <cstdio>
 
@@ -90,6 +91,23 @@ int main() {
     std::vector<MonitorLayout> v2 = {DefaultLayout({0, 0, 1000, 1000}, L"A")};
     ApplySaved(v2, L"version 2\n[monitor A]\nzone 0 0 0.5 1 0 100 Left half\n");
     CHECK(v2[0].zones[0].hotkey == (Hotkey{100, 0}));
+
+    // Position cache roundtrip, paths with spaces, maximized flag, zone id.
+    PositionCache pc;
+    pc[L"c:\\program files\\app\\a.exe"] = { {10, 20, 810, 620}, false, L"\\\\.\\DISPLAY1", 0x1234 };
+    pc[L"c:\\b.exe"] = { {0, 0, 100, 100}, true, L"\\\\.\\DISPLAY2", 0 };
+    PositionCache back = ParseCache(SerializeCache(pc));
+    CHECK(back == pc);
+    CHECK(ParseCache(L"garbage\n1 0 0 0 0 0\tx\ty\n").empty());   // zero-size rects are dropped
+
+    // Refill: a window a few px off the top-left quarter snaps; 30+ px off on one edge doesn't.
+    MonitorLayout rm = DefaultLayout({0, 0, 1920, 1040});
+    int rz = RefillZone(rm, {5, 3, 950, 510});
+    CHECK(rz >= 0 && rm.zones[rz].name == L"Top-left");
+    CHECK(RefillZone(rm, {5, 3, 925, 510}) < 0);           // right edge 35 px off
+    CHECK(RefillZone(rm, {2, 2, 1918, 1038}) < 0);         // fullscreen zone never refills
+    rm.zones[0].hidden = true;
+    CHECK(RefillZone(rm, {5, 3, 950, 510}) < 0);           // hidden zones don't either
 
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures;

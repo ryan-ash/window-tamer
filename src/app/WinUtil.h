@@ -51,5 +51,16 @@ void SaveColor(const wchar_t* name, unsigned argb);
 // %APPDATA%\WindowTamer\layout.txt
 std::wstring LoadLayoutText();
 void SaveLayoutText(const std::wstring& text);
+// Any UTF-8 text file in %APPDATA%\WindowTamer.
+std::wstring LoadDataText(const wchar_t* name);
+void SaveDataText(const wchar_t* name, const std::wstring& text);
+bool DataFileExists(const wchar_t* name);
+
+// Lower-case exe path of the process that owns the window ("" if it can't be opened).
+std::wstring ProcessPath(HWND hwnd);
+
+// Plain DWORD settings in HKCU\Software\WindowTamer.
+DWORD LoadDword(const wchar_t* name, DWORD fallback);
+void SaveDword(const wchar_t* name, DWORD v);
 
 } // namespace winutil

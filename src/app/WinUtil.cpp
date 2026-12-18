@@ -132,17 +132,20 @@ std::wstring FormatHotkey(const wt::Hotkey& hk) {
     return s + name;
 }
 
-static std::wstring LayoutPath(bool createDir) {
+static std::wstring DataPath(const wchar_t* name, bool createDir) {
     wchar_t appdata[MAX_PATH]{};
     ::GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
     std::wstring dir = std::wstring(appdata) + L"\\WindowTamer";
     if (createDir) ::CreateDirectoryW(dir.c_str(), nullptr);
-    return dir + L"\\layout.txt";
+    return dir + L"\\" + name;
 }
 
-std::wstring LoadLayoutText() {
+std::wstring LoadLayoutText() { return LoadDataText(L"layout.txt"); }
+void SaveLayoutText(const std::wstring& text) { SaveDataText(L"layout.txt", text); }
+
+std::wstring LoadDataText(const wchar_t* name) {
     CStdioFile f;
-    if (!f.Open(LayoutPath(false).c_str(), CFile::modeRead | CFile::typeBinary)) return L"";
+    if (!f.Open(DataPath(name, false).c_str(), CFile::modeRead | CFile::typeBinary)) return L"";
     ULONGLONG len = f.GetLength();
     std::string utf8(size_t(len), '\0');
     f.Read(utf8.data(), UINT(len));
@@ -152,13 +155,42 @@ std::wstring LoadLayoutText() {
     return text;
 }
 
-void SaveLayoutText(const std::wstring& text) {
+void SaveDataText(const wchar_t* name, const std::wstring& text) {
     int n = ::WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0, nullptr, nullptr);
     std::string utf8(n, '\0');
     ::WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), utf8.data(), n, nullptr, nullptr);
     CFile f;
-    if (f.Open(LayoutPath(true).c_str(), CFile::modeCreate | CFile::modeWrite | CFile::typeBinary))
+    if (f.Open(DataPath(name, true).c_str(), CFile::modeCreate | CFile::modeWrite | CFile::typeBinary))
         f.Write(utf8.data(), UINT(utf8.size()));
+}
+
+bool DataFileExists(const wchar_t* name) {
+    return ::GetFileAttributesW(DataPath(name, false).c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+std::wstring ProcessPath(HWND hwnd) {
+    DWORD pid = 0;
+    ::GetWindowThreadProcessId(hwnd, &pid);
+    HANDLE p = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!p) return L"";
+    wchar_t buf[MAX_PATH * 2]{};
+    DWORD n = DWORD(std::size(buf));
+    std::wstring out;
+    if (::QueryFullProcessImageNameW(p, 0, buf, &n)) out.assign(buf, n);
+    ::CloseHandle(p);
+    for (auto& c : out) c = wchar_t(::towlower(c));
+    return out;
+}
+
+DWORD LoadDword(const wchar_t* name, DWORD fallback) {
+    DWORD v = 0, size = sizeof v;
+    if (::RegGetValueW(HKEY_CURRENT_USER, L"Software\\WindowTamer", name, RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS)
+        return v;
+    return fallback;
+}
+
+void SaveDword(const wchar_t* name, DWORD v) {
+    ::RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\WindowTamer", name, REG_DWORD, &v, sizeof v);
 }
 
 static std::wstring ExePathQuoted() {

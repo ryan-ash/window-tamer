@@ -2,6 +2,7 @@
 #pragma once
 #include "OverlayWnd.h"
 #include "TrayMenuWnd.h"
+#include "AutoAlign.h"
 
 class CTrayWnd : public CFrameWnd {
 public:
@@ -27,6 +28,7 @@ protected:
     afx_msg void OnHotKey(UINT id, UINT mods, UINT vk);
     afx_msg void OnDisplayChange(UINT bpp, int cx, int cy);
     afx_msg void OnSettingChange(UINT flags, LPCTSTR section);
+    afx_msg void OnEndSession(BOOL ending);
     LRESULT OnTaskbarCreated(WPARAM, LPARAM);
     DECLARE_MESSAGE_MAP()
 
@@ -72,6 +74,7 @@ private:
     std::vector<wt::MonitorLayout> editLayouts_;
     std::unique_ptr<wt::SnapEngine> engine_;
     COverlayWnd overlay_;
+    CAutoAlign autoAlign_;
     CTrayMenuWnd menu_;
     bool editing_ = false;
 

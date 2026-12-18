@@ -1,5 +1,6 @@
 // Pure C++ (no Win32): zones, rulers, default layouts, save/load.
 #pragma once
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,8 @@ struct Zone {
     NRect bounds;
     Hotkey hotkey;
     bool maximize = false;   // applying it maximizes the window instead of resizing it
+    uint64_t id = 0;         // stable id (survives ruler moves), 0 = none
+    bool hidden = false;     // not shown or snapped to while dragging (its hotkey still works)
 };
 
 // Zones for one monitor.

@@ -29,6 +29,7 @@ BEGIN_MESSAGE_MAP(CTrayWnd, CFrameWnd)
     ON_WM_HOTKEY()
     ON_WM_DISPLAYCHANGE()
     ON_WM_SETTINGCHANGE()
+    ON_WM_ENDSESSION()
     ON_MESSAGE(WM_TRAYICON, &CTrayWnd::OnTrayIcon)
     ON_MESSAGE(WM_TRAYMENU_COMMAND, &CTrayWnd::OnMenuCommand)
     ON_MESSAGE(WM_OVERLAY_CLOSE, &CTrayWnd::OnOverlayClose)
@@ -80,10 +81,18 @@ int CTrayWnd::OnCreate(LPCREATESTRUCT cs) {
     fgHook_ = ::SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, WinEventProc,
                                 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     if (HWND fg = ::GetForegroundWindow(); winutil::IsSnappable(fg)) lastActive_ = fg;
+    autoAlign_.Start([this]() -> const std::vector<wt::MonitorLayout>& { return layouts_; });
+    autoAlign_.SetEnabled(winutil::LoadDword(L"AutoAlign", 1) != 0);
     return 0;
 }
 
+void CTrayWnd::OnEndSession(BOOL ending) {
+    if (ending) autoAlign_.Stop();   // logging off: save where the windows are
+    CFrameWnd::OnEndSession(ending);
+}
+
 void CTrayWnd::OnDestroy() {
+    autoAlign_.Stop();
     if (hook_) ::UnhookWinEvent(hook_);
     if (fgHook_) ::UnhookWinEvent(fgHook_);
     if (kbHook_) ::UnhookWindowsHookEx(kbHook_);
@@ -134,6 +143,10 @@ LRESULT CTrayWnd::OnMenuCommand(WPARAM cmd, LPARAM) {
         if (enabled_) RegisterHotkeys(); else UnregisterHotkeys();
         break;
     case CTrayMenuWnd::ToggleStartup: winutil::SetStartupEnabled(!winutil::IsStartupEnabled()); break;
+    case CTrayMenuWnd::ToggleAutoAlign:
+        autoAlign_.SetEnabled(!autoAlign_.Enabled());
+        winutil::SaveDword(L"AutoAlign", autoAlign_.Enabled() ? 1 : 0);
+        break;
     }
     RefreshMenu();
     return 0;
@@ -141,7 +154,7 @@ LRESULT CTrayWnd::OnMenuCommand(WPARAM cmd, LPARAM) {
 
 // Shortcuts page order: the picker, then zones roughly where they sit on screen.
 void CTrayWnd::RefreshMenu() {
-    menu_.SetState(enabled_, winutil::IsStartupEnabled());
+    menu_.SetState(enabled_, winutil::IsStartupEnabled(), autoAlign_.Enabled());
     menu_.SetColors(accent_, frame_);
     menu_.SetOpacity(opacity_);
 
@@ -393,9 +406,16 @@ void CTrayWnd::OnHotKey(UINT id, UINT, UINT) {
 
 void CALLBACK CTrayWnd::WinEventProc(HWINEVENTHOOK, DWORD evt, HWND hwnd, LONG idObj, LONG, DWORD, DWORD) {
     if (!self_ || idObj != OBJID_WINDOW) return;
-    if (evt == EVENT_SYSTEM_FOREGROUND) { if (winutil::IsSnappable(hwnd)) self_->lastActive_ = hwnd; }
-    else if (evt == EVENT_SYSTEM_MOVESIZESTART) self_->OnMoveSizeStart(hwnd);
-    else if (evt == EVENT_SYSTEM_MOVESIZEEND) self_->OnMoveSizeEnd(hwnd);
+    if (evt == EVENT_SYSTEM_FOREGROUND) {
+        if (winutil::IsSnappable(hwnd)) self_->lastActive_ = hwnd;
+        self_->autoAlign_.OnForeground(hwnd);
+    } else if (evt == EVENT_SYSTEM_MOVESIZESTART) {
+        self_->autoAlign_.OnMoveSizeStart(hwnd);
+        self_->OnMoveSizeStart(hwnd);
+    } else if (evt == EVENT_SYSTEM_MOVESIZEEND) {
+        self_->OnMoveSizeEnd(hwnd);
+        self_->autoAlign_.OnMoveSizeEnd(hwnd);   // after the snap, so the zone it landed in is saved
+    }
 }
 
 LRESULT CALLBACK CTrayWnd::KeyboardProc(int code, WPARAM wp, LPARAM lp) {
