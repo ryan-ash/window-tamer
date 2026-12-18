@@ -108,13 +108,14 @@ int CurrentModifiers(bool async) {
 }
 
 std::wstring FormatHotkey(const wt::Hotkey& hk) {
-    if (hk.Empty()) return L"";
+    if (hk.vk == 0 && hk.mods == 0) return L"";
     std::wstring s;
     if (hk.mods & wt::ModCtrl) s += L"Ctrl+";
     if (hk.mods & wt::ModAlt) s += L"Alt+";
     if (hk.mods & wt::ModShift) s += L"Shift+";
     if (hk.mods & wt::ModWin) s += L"Win+";
 
+    if (hk.vk == 0) { s.pop_back(); return s; }   // modifiers only: "Ctrl+Alt+Win"
     const int vk = hk.vk;
     wchar_t name[64]{};
     if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) swprintf_s(name, L"Num %d", vk - VK_NUMPAD0);
@@ -235,7 +236,7 @@ static const wchar_t* kAppKey = L"Software\\WindowTamer";
 
 wt::Hotkey LoadPickerHotkey() {
     DWORD v = 0, size = sizeof v;
-    if (::RegGetValueW(HKEY_CURRENT_USER, kAppKey, L"PickerHotkey", RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS && (v & 0xFFFF))
+    if (::RegGetValueW(HKEY_CURRENT_USER, kAppKey, L"PickerHotkey", RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS && v)
         return { int(v & 0xFFFF), int(v >> 16) };
     return { 'X', wt::ModCtrl | wt::ModWin };
 }

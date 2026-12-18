@@ -346,15 +346,15 @@ void CTrayMenuWnd::BuildPage() {
         title_ = L"Settings";
         auto pts = lattice(3, kStep);   // rows: 1, 2, 3, 2, 1
         auto put = [&](int i, Kind k, std::wstring cap) { items_.push_back({ k, pts[i].X, pts[i].Y, kR, 0, std::move(cap) }); };
-        put(0, Kind::Snap, snapping_ ? L"Snapping: on" : L"Snapping: off");
-        put(1, Kind::Startup, startup_ ? L"Start with Windows: on" : L"Start with Windows: off");
-        put(2, Kind::ShortcutsNav, L"Shortcuts");
-        put(3, Kind::AccentNav, L"Accent colour  " + Hex(accent_));
-        put(4, Kind::Back, L"Back");
+        put(0, Kind::Startup, startup_ ? L"Start with Windows: on" : L"Start with Windows: off");
+        put(1, Kind::Snap, snapping_ ? L"Snapping: on" : L"Snapping: off");
+        put(2, Kind::AccentNav, L"Accent colour  " + Hex(accent_));
+        put(3, Kind::AutoAlign, autoAlign_ ? L"Auto-align new windows: on" : L"Auto-align new windows: off");
         put(5, Kind::FrameNav, L"Window frame colour  " + Hex(frame_));
-        put(8, Kind::OpacityNav, L"Overlay opacity  " + std::to_wstring((opacity_ * 100 + 127) / 255) + L"%");
-        put(6, Kind::AutoAlign, autoAlign_ ? L"Auto-align new windows: on" : L"Auto-align new windows: off");
-        slots_ = { pts[7] };
+        put(6, Kind::ShortcutsNav, L"Shortcuts");
+        put(7, Kind::OpacityNav, L"Overlay opacity  " + std::to_wstring((opacity_ * 100 + 127) / 255) + L"%");
+        put(8, Kind::Back, L"Back");
+        slots_ = { pts[4] };
         break;
     }
     case Page::Shortcuts: {
@@ -363,9 +363,9 @@ void CTrayMenuWnd::BuildPage() {
         int used = 0;
         for (int i = 0; i < (int)shortcuts_.size() && used < (int)pts.size() - 1; ++i, ++used) {
             const auto& s = shortcuts_[i];
-            std::wstring key = s.hotkey.Empty() ? L"none" : winutil::FormatHotkey(s.hotkey);
+            std::wstring key = (s.hotkey.vk == 0 && s.hotkey.mods == 0) ? L"none" : winutil::FormatHotkey(s.hotkey);
             std::wstring cap = (listening_ == i)
-                ? (listenNeedsMod_ ? L"Needs Ctrl, Alt or Win" : L"Press keys \x2022 Del clears \x2022 Esc cancels")
+                ? (listenNeedsMod_ ? L"One modifier alone is too easy to hit: use 2+, or a key" : L"Press keys \x2022 Del clears \x2022 Esc cancels")
                 : s.name + L":  " + key;
             items_.push_back({ Kind::Shortcut, pts[used].X, pts[used].Y, kR, i, cap });
         }
@@ -540,19 +540,27 @@ LRESULT CALLBACK CTrayMenuWnd::KeyboardProc(int code, WPARAM wp, LPARAM lp) {
 
 bool CTrayMenuWnd::OnListenKey(DWORD vk, bool down) {
     if (int bit = ModBit(vk)) {   // modifiers are swallowed too, so track them ourselves
-        if (down) listenMods_ |= bit; else listenMods_ &= ~bit;
+        if (down) { if (!listenMods_) { listenPeak_ = 0; listenOther_ = false; } listenMods_ |= bit; listenPeak_ |= listenMods_; }
+        else {
+            listenMods_ &= ~bit;
+            // The picker can be modifiers alone (e.g. Ctrl+Alt+Win): recorded when they're let go.
+            int n = 0;
+            for (int b = listenPeak_; b; b &= b - 1) ++n;
+            if (!listenMods_ && !listenOther_ && shortcuts_[listening_].picker) {
+                if (n >= 2) {
+                    notify_->PostMessage(WM_TRAYMENU_SHORTCUT, listening_, MAKELPARAM(0, listenPeak_));
+                    StopListening();
+                } else if (n == 1) { listenNeedsMod_ = true; BuildPage(); Render(); }
+            }
+        }
         return true;
     }
     if (!down) return true;
+    listenOther_ = true;
     const int idx = listening_;
     if (vk == VK_ESCAPE && listenMods_ == 0) { StopListening(); return true; }
     wt::Hotkey hk{ int(vk), listenMods_ };
     if ((vk == VK_DELETE || vk == VK_BACK) && listenMods_ == 0) hk = {};
-    if (!hk.Empty() && shortcuts_[idx].picker && !(hk.mods & (wt::ModCtrl | wt::ModAlt | wt::ModWin))) {
-        listenNeedsMod_ = true;   // the picker is global: a plain key would break typing
-        BuildPage(); Render();
-        return true;
-    }
     notify_->PostMessage(WM_TRAYMENU_SHORTCUT, idx, MAKELPARAM(hk.vk, hk.mods));
     StopListening();
     return true;
@@ -646,8 +654,8 @@ void CTrayMenuWnd::DrawItem(Graphics& g, const Item& it, bool hot) {
         else DrawMiniMap(g, top, glyph, lit ? theme::Background : hot ? theme::Accent : Color(200, 150, 150, 160), s.area, 0.75f);
         // key under the map
         // Key under the map; long combos shortened to modifier initials (C+W+X), full text in the caption.
-        std::wstring key = s.hotkey.Empty() ? L"\x2013" : winutil::FormatHotkey(s.hotkey);
-        if (key.size() > 7 && !s.hotkey.Empty()) {
+        std::wstring key = (s.hotkey.vk == 0 && s.hotkey.mods == 0) ? L"\x2013" : winutil::FormatHotkey(s.hotkey);
+        if (key.size() > 7 && s.hotkey.vk) {
             wt::Hotkey bare{ s.hotkey.vk, 0 };
             key.clear();
             if (s.hotkey.mods & wt::ModCtrl) key += L"C+";

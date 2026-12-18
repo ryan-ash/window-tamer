@@ -106,6 +106,7 @@ void CTrayWnd::OnDestroy() {
     if (hook_) ::UnhookWinEvent(hook_);
     if (fgHook_) ::UnhookWinEvent(fgHook_);
     if (kbHook_) ::UnhookWindowsHookEx(kbHook_);
+    if (pickerHook_) ::UnhookWindowsHookEx(pickerHook_);
     UnregisterHotkeys();
     ::UnregisterHotKey(m_hWnd, kPickerHotkeyId);
     NOTIFYICONDATAW nid{ sizeof nid, m_hWnd, 1 };
@@ -194,7 +195,7 @@ void CTrayWnd::RefreshMenu() {
 
 LRESULT CTrayWnd::OnMenuListen(WPARAM on, LPARAM) {
     // While a shortcut is being recorded, release ours so pressing an existing one records it.
-    if (on) { UnregisterHotkeys(); ::UnregisterHotKey(m_hWnd, kPickerHotkeyId); }
+    if (on) { UnregisterHotkeys(); ::UnregisterHotKey(m_hWnd, kPickerHotkeyId); pickerPaused_ = true; }
     else { RegisterHotkeys(); RegisterPicker(); }
     return 0;
 }
@@ -203,7 +204,7 @@ LRESULT CTrayWnd::OnMenuShortcut(WPARAM index, LPARAM lp) {
     if (index >= shortcutZones_.size()) return 0;
     wt::Hotkey hk{ LOWORD(lp), HIWORD(lp) };
     if (!shortcutZones_[index]) {          // the zone picker
-        if (hk.Empty()) return 0;          // it always needs a shortcut
+        if (hk.vk == 0 && hk.mods == 0) return 0;   // it always needs a shortcut
         wt::Hotkey old = pickerHotkey_;
         pickerHotkey_ = hk;
         if (RegisterPicker()) winutil::SavePickerHotkey(pickerHotkey_);
@@ -328,7 +329,51 @@ void CTrayWnd::SaveConfig() { winutil::SaveLayoutText(wt::Serialize(config_)); }
 
 bool CTrayWnd::RegisterPicker() {
     ::UnregisterHotKey(m_hWnd, kPickerHotkeyId);
+    pickerPaused_ = false;
+    if (pickerHotkey_.vk == 0) {   // modifiers only (e.g. Ctrl+Win+Alt): RegisterHotKey can't, a hook can
+        if (!pickerHook_) pickerHook_ = ::SetWindowsHookExW(WH_KEYBOARD_LL, PickerKbProc, ::GetModuleHandleW(nullptr), 0);
+        return pickerHook_ != nullptr;
+    }
+    if (pickerHook_) { ::UnhookWindowsHookEx(pickerHook_); pickerHook_ = nullptr; }
     return ::RegisterHotKey(m_hWnd, kPickerHotkeyId, UINT(pickerHotkey_.mods) | MOD_NOREPEAT, UINT(pickerHotkey_.vk)) != FALSE;
+}
+
+// Modifier-only picker shortcut: fires when exactly that set was held and released with no other key.
+LRESULT CALLBACK CTrayWnd::PickerKbProc(int code, WPARAM wp, LPARAM lp) {
+    static int held = 0, peak = 0;
+    static bool other = false, masked = false;
+    if (code == HC_ACTION && self_ && !self_->pickerPaused_) {
+        auto* k = reinterpret_cast<KBDLLHOOKSTRUCT*>(lp);
+        const bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
+        int bit = 0;
+        switch (k->vkCode) {
+        case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT: bit = wt::ModShift; break;
+        case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL: bit = wt::ModCtrl; break;
+        case VK_MENU: case VK_LMENU: case VK_RMENU: bit = wt::ModAlt; break;
+        case VK_LWIN: case VK_RWIN: bit = wt::ModWin; break;
+        }
+        const int want = self_->pickerHotkey_.mods;
+        if (k->vkCode == 0xE8) {}   // our own mask key
+        else if (!bit) { if (down) other = true; }
+        else if (down) {
+            if (!held) { peak = 0; other = false; masked = false; }
+            held |= bit;
+            peak |= held;
+            // Win in the combo: a mask key stops the Start menu (and Alt the menu bar) on release.
+            if (held == want && !masked && (want & (wt::ModWin | wt::ModAlt))) {
+                masked = true;
+                INPUT in[2]{};
+                in[0].type = in[1].type = INPUT_KEYBOARD;
+                in[0].ki.wVk = in[1].ki.wVk = 0xE8;
+                in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+                ::SendInput(2, in, sizeof(INPUT));
+            }
+        } else {
+            held &= ~bit;
+            if (!held && peak == want && !other) self_->PostMessage(WM_HOTKEY, kPickerHotkeyId);
+        }
+    }
+    return ::CallNextHookEx(nullptr, code, wp, lp);
 }
 
 void CTrayWnd::TogglePicker() {
@@ -565,6 +610,15 @@ wt::SnapResult CTrayWnd::EvaluateNow() const {
 void CTrayWnd::OnTimer(UINT_PTR id) {
     if (id != kDragTimer) { CFrameWnd::OnTimer(id); return; }
     if (!dragged_ || !::IsWindow(dragged_)) { OnMoveSizeEnd(dragged_); return; }
+    // A maximized or Windows-snapped window gets its old size back once the drag begins, so the
+    // size differs from the start and it looked like a resize (no zone icons). A resize moves at most
+    // one edge per axis; all four edges moving means it's a move: start over from here.
+    if (forcedZone_ < 0) {
+        wt::Rect f = winutil::VisibleFrame(dragged_);
+        if (f.left != dragStart_.left && f.right != dragStart_.right && f.top != dragStart_.top &&
+            f.bottom != dragStart_.bottom && (f.Width() != dragStart_.Width() || f.Height() != dragStart_.Height()))
+            dragStart_ = f;
+    }
     // Hovering a layout tab for ~250 ms switches to that layout mid-drag.
     POINT pt;
     ::GetCursorPos(&pt);

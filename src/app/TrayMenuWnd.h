@@ -96,6 +96,8 @@ private:
     bool settingsOnly_ = false;            // opened from the picker: Back from settings just closes
     int listening_ = -1;                   // shortcut index being recorded
     int listenMods_ = 0;
+    int listenPeak_ = 0;                   // every modifier held since the first went down
+    bool listenOther_ = false;             // a non-modifier key was pressed meanwhile
     bool listenNeedsMod_ = false;          // last attempt had no Ctrl/Alt/Win (picker needs one)
     HHOOK kbHook_ = nullptr;
 };

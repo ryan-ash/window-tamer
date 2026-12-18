@@ -39,6 +39,9 @@ private:
     // window drag tracking
     static void CALLBACK WinEventProc(HWINEVENTHOOK, DWORD evt, HWND hwnd, LONG idObj, LONG idChild, DWORD, DWORD);
     static LRESULT CALLBACK KeyboardProc(int code, WPARAM wp, LPARAM lp);   // zone hotkeys mid-drag
+    static LRESULT CALLBACK PickerKbProc(int code, WPARAM wp, LPARAM lp);   // modifier-only picker shortcut
+    HHOOK pickerHook_ = nullptr;
+    bool pickerPaused_ = false;
     void OnMoveSizeStart(HWND hwnd);
     void OnMoveSizeEnd(HWND hwnd);
     bool OnDragKey(const wt::Hotkey& hk);
