@@ -52,45 +52,112 @@ int main() {
     r = e.Evaluate(st, Rect{100, 100, 480, 260}, 480, 260);
     CHECK(r.kind != SnapKind::FillZone);
 
-    // Rulers: one vertical + one horizontal in the middle.
+    auto byName = [](const MonitorLayout& m, const wchar_t* n) {
+        for (const auto& z : m.zones) if (z.name == n) return z;
+        return Zone{};
+    };
+
+    // Rulers: one vertical + one horizontal in the middle -> 3 x 3 zones.
     MonitorLayout m = DefaultLayout({0, 0, 1000, 1000}, L"\\\\.\\DISPLAY1");
     CHECK(m.Rulers(true).size() == 1 && m.Rulers(false).size() == 1);
     CHECK(m.ZonesOnRuler(true, 0.5).size() == 6);   // 4 quarters + left/right halves
+    CHECK((byName(m, L"Top-left").hotkey == Hotkey{0x67, ModWin}));      // Win+Num7
+    CHECK((byName(m, L"Fullscreen").hotkey == Hotkey{0x65, ModWin}));    // Win+Num5
+    CHECK((byName(m, L"Bottom half").hotkey == Hotkey{0x62, ModWin}));   // Win+Num2
+    const uint64_t tl = byName(m, L"Top-left").id;
 
     // Move the vertical ruler to 0.3: left zones shrink, right zones grow, top/bottom halves untouched.
     CHECK(m.MoveRuler(true, 0.5, 0.3) == 0.3);
-    CHECK((m.ZoneRect(m.zones[0]) == Rect{0, 0, 300, 500}));     // top-left
-    CHECK((m.ZoneRect(m.zones[5]) == Rect{300, 0, 1000, 1000})); // right half
-    CHECK((m.ZoneRect(m.zones[6]) == Rect{0, 0, 1000, 500}));    // top half
+    CHECK((m.ZoneRect(byName(m, L"Top-left")) == Rect{0, 0, 300, 500}));
+    CHECK((m.ZoneRect(byName(m, L"Right half")) == Rect{300, 0, 1000, 1000}));
+    CHECK((m.ZoneRect(byName(m, L"Top half")) == Rect{0, 0, 1000, 500}));
+    CHECK(byName(m, L"Top-left").id == tl);   // ids survive moves
     // Clamped: can't squash zones below 5%.
     CHECK(std::abs(m.MoveRuler(true, 0.3, -1.0) - 0.05) < 1e-9);
+    m.MoveRuler(true, 0.05, 0.5);
 
-    // Save / load roundtrip with a custom hotkey.
-    m.zones[0].hotkey = {0x41, ModCtrl | ModShift};
-    std::vector<MonitorLayout> saved = {m};
-    std::vector<MonitorLayout> loaded = {DefaultLayout({0, 0, 1000, 1000}, L"\\\\.\\DISPLAY1"),
-                                         DefaultLayout({1000, 0, 2000, 1000}, L"\\\\.\\DISPLAY2")};
-    ApplySaved(loaded, Serialize(saved));
-    CHECK(loaded[0].zones[0].hotkey == (Hotkey{0x41, ModCtrl | ModShift}));
-    CHECK(loaded[0].zones[0].name == L"Top-left");
-    CHECK(std::abs(loaded[0].zones[0].bounds.w - 0.05) < 1e-9);
-    CHECK(loaded[1].zones[0].bounds.w == 0.5);   // unknown monitor keeps defaults
-    CHECK(loaded[0].zones.back().maximize && loaded[0].zones.back().name == L"Fullscreen");
+    // A second vertical ruler: spans are neighbour gaps + full -> 4 x 3 = 12 zones.
+    CHECK(!m.AddRuler(true, 0.52));            // too close to the first
+    CHECK(m.AddRuler(true, 0.75));
+    CHECK(m.zones.size() == 12);
+    CHECK(byName(m, L"Top-left").id == tl);
+    CHECK(byName(m, L"Top-right").bounds.x == 0.75);
+    CHECK(byName(m, L"Column 2").bounds.x == 0.5 && byName(m, L"Column 2").hotkey.Empty());
+    // Custom key: set on a zone, survives a ruler move, is dropped when its ruler goes.
+    int col2 = m.FindZone(byName(m, L"Top \x00B7 Column 2").id);
+    CHECK(col2 >= 0);
+    m.SetHotkey(col2, {'K', ModCtrl});
+    m.MoveRuler(true, 0.75, 0.8);
+    CHECK((byName(m, L"Top \x00B7 Column 2").hotkey == Hotkey{'K', ModCtrl}));
+    // A combo moves: giving it to another zone takes it off the first.
+    m.SetHotkey(m.FindZone(tl), {'K', ModCtrl});
+    CHECK(byName(m, L"Top \x00B7 Column 2").hotkey.Empty());
+    CHECK((byName(m, L"Top-left").hotkey == Hotkey{'K', ModCtrl}));
+    m.SetHotkey(m.FindZone(byName(m, L"Top \x00B7 Column 2").id), {'J', ModCtrl});
+    auto lost = m.RemoveRuler(true, 0.8);
+    CHECK(lost.size() == 1 && m.zones.size() == 9);   // 3 x 3 again
+    CHECK(m.hotkeys.size() == 1);   // only Top-left's K is left
+    CHECK((byName(m, L"Top-left").hotkey == Hotkey{'K', ModCtrl}));
+    CHECK(byName(m, L"Top-left").id == tl);
 
-    // Old files without the fullscreen zone get it added.
-    std::vector<MonitorLayout> old = {DefaultLayout({0, 0, 1000, 1000}, L"A")};
-    ApplySaved(old, L"[monitor A]\nzone 0 0 0.5 1 0 100 Left half\n");
-    CHECK(old[0].zones.size() == 2 && old[0].zones[1].maximize);
-    // ...and old numpad defaults (Num 4 = 100) move to the letter defaults; custom keys stay.
-    CHECK(old[0].zones[0].hotkey == (Hotkey{'A', 0}));
-    CHECK(old[0].zones[1].hotkey == (Hotkey{'X', 0}));
-    std::vector<MonitorLayout> custom = {DefaultLayout({0, 0, 1000, 1000}, L"A")};
-    ApplySaved(custom, L"[monitor A]\nzone 0 0 0.5 1 0 101 Left half\n");
-    CHECK(custom[0].zones[0].hotkey == (Hotkey{101, 0}));
-    // Files we wrote (versioned) keep every key as saved, even an old default.
-    std::vector<MonitorLayout> v2 = {DefaultLayout({0, 0, 1000, 1000}, L"A")};
-    ApplySaved(v2, L"version 2\n[monitor A]\nzone 0 0 0.5 1 0 100 Left half\n");
-    CHECK(v2[0].zones[0].hotkey == (Hotkey{100, 0}));
+    // 2 + 2 rulers = 16 zones; a zone that isn't between neighbours any more is gone (and so is its key).
+    CHECK(m.AddRuler(true, 0.75) && m.AddRuler(false, 0.25));
+    CHECK(m.zones.size() == 16 && m.FindZone(tl) < 0);
+    m.RemoveRuler(false, 0.25);
+    m.RemoveRuler(true, 0.75);
+    m.SetHotkey(m.FindZone(tl), {'K', ModCtrl});
+    m.AddRuler(true, 0.75);
+
+    // Hide toggle: keyed by zone id, keeps the hotkey.
+    int tli = m.FindZone(tl);
+    m.ToggleHidden(tli);
+    CHECK(m.zones[tli].hidden && !m.zones[tli].hotkey.Empty());
+    m.ToggleHidden(tli);
+    CHECK(!m.zones[tli].hidden);
+
+    // Config: layouts are global, each keeps rulers per monitor; unknown monitors get the 2x2 split.
+    Config cfg;
+    m.ToggleHidden(tli);
+    cfg.Store(0, m);
+    int l2 = cfg.AddLayout();
+    MonitorLayout fresh = cfg.Build(l2, m.id, m.workArea);
+    CHECK(fresh.zones.size() == 9 && fresh.hotkeys.empty());
+    fresh.MoveRuler(false, 0.5, 0.6);
+    cfg.Store(l2, fresh);
+    cfg.active = 1;
+    Config back2 = Parse(Serialize(cfg));
+    CHECK(back2.active == 1 && back2.layouts.size() == 2);
+    CHECK(back2.layouts == cfg.layouts);
+    MonitorLayout re = back2.Build(0, m.id, m.workArea);
+    CHECK(re.zones.size() == 12 && re.zones[re.FindZone(tl)].hidden);
+    CHECK((re.zones[re.FindZone(tl)].hotkey == Hotkey{'K', ModCtrl}));
+    CHECK(back2.Build(0, L"other", {0, 0, 10, 10}).zones.size() == 9);
+    back2.RemoveLayout(0);
+    CHECK(back2.layouts.size() == 1 && back2.active == 0);
+    back2.RemoveLayout(0);   // the last one stays
+    CHECK(back2.layouts.size() == 1);
+
+    // Migration: a version 2 file (Ash's own) becomes rulers + the same keys in layout 1.
+    Config mig = Parse(L"version 2\n[monitor A]\n"
+        L"zone 0 0 0.7558139535 0.5 0 81 Top-left\nzone 0.7558139535 0 0.2441860465 0.5 0 69 Top-right\n"
+        L"zone 0 0.5 0.7558139535 0.5 0 90 Bottom-left\nzone 0.7558139535 0.5 0.2441860465 0.5 0 67 Bottom-right\n"
+        L"zone 0 0 0.7558139535 1 0 65 Left half\nzone 0.7558139535 0 0.2441860465 1 0 68 Right half\n"
+        L"zone 0 0 1 0.5 0 87 Top half\nzone 0 0.5 1 0.5 0 83 Bottom half\nzone 0 0 1 1 0 88 max Fullscreen\n");
+    MonitorLayout ma = mig.Build(0, L"A", {0, 0, 1000, 1000});
+    CHECK(ma.zones.size() == 9 && ma.Rulers(true).size() == 1 && std::abs(ma.Rulers(true)[0] - 0.7558139535) < 1e-9);
+    CHECK((byName(ma, L"Top-left").hotkey == Hotkey{'Q', 0}));
+    CHECK((byName(ma, L"Fullscreen").hotkey == Hotkey{'X', 0}) && byName(ma, L"Fullscreen").maximize);
+    CHECK((byName(ma, L"Bottom half").hotkey == Hotkey{'S', 0}));
+    // Unversioned files: old numpad defaults move to the letters, custom keys stay, missing zones get letters.
+    Config old = Parse(L"[monitor A]\nzone 0 0 0.5 1 0 100 Left half\nzone 0.5 0 0.5 1 0 101 Right half\n");
+    MonitorLayout mo = old.Build(0, L"A", {0, 0, 1000, 1000});
+    CHECK((byName(mo, L"Left half").hotkey == Hotkey{'A', 0}));
+    CHECK((byName(mo, L"Right half").hotkey == Hotkey{101, 0}));
+    CHECK((byName(mo, L"Fullscreen").hotkey == Hotkey{'X', 0}));
+    // Versioned files keep every key as saved.
+    Config v2 = Parse(L"version 2\n[monitor A]\nzone 0 0 0.5 1 0 100 Left half\n");
+    CHECK((byName(v2.Build(0, L"A", {0, 0, 1000, 1000}), L"Left half").hotkey == Hotkey{100, 0}));
+    CHECK(Parse(L"").layouts.size() == 1);
 
     // Position cache roundtrip, paths with spaces, maximized flag, zone id.
     PositionCache pc;

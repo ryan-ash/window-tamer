@@ -69,7 +69,8 @@ private:
     HICON icon_ = nullptr;
     bool enabled_ = true;
 
-    std::wstring savedText_;                   // layout.txt contents
+    wt::Config config_;                        // every layout (layout.txt)
+    void SaveConfig();
     std::vector<wt::MonitorLayout> layouts_;
     std::vector<wt::MonitorLayout> editLayouts_;
     std::unique_ptr<wt::SnapEngine> engine_;
@@ -86,7 +87,7 @@ private:
 
     wt::Hotkey pickerHotkey_;
     HWND pickTarget_ = nullptr;
-    std::vector<std::wstring> shortcutZones_;  // Shortcuts page index -> zone name ("" = picker)
+    std::vector<uint64_t> shortcutZones_;      // Shortcuts page index -> zone id (0 = picker)
     unsigned accent_ = 0, frame_ = 0;
     int opacity_ = 179;
 };

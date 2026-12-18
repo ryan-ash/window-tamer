@@ -1,6 +1,7 @@
 // Full virtual-screen overlay.
 //  Drag mode: click-through, shows zones + what the dragged window will snap to.
-//  Edit mode: interactive; drag rulers, hover a zone + press keys to bind a hotkey, X to close.
+//  Edit mode: interactive; drag rulers (out of a screen edge = new one, back to the edge = gone),
+//             hover a zone + press keys to bind a hotkey, the eye next to a zone hides it, X to close.
 //  Pick mode: interactive; click a zone (or press its key) to send the focused window there.
 #pragma once
 #include "LayeredWnd.h"
@@ -42,6 +43,8 @@ public:
     // Zone currently highlighted under the cursor (-1 if none).
     int HoverMonitor() const { return hoverMon_; }
     int HoverZone() const { return hoverZone_; }
+    // Names of zones whose own hotkey went with a removed ruler (since the last call).
+    std::vector<std::wstring> TakeLostHotkeys() { auto v = std::move(lost_); lost_.clear(); return v; }
 
 protected:
     afx_msg void OnMouseMove(UINT flags, CPoint pt);
@@ -55,6 +58,7 @@ protected:
 
 private:
     struct RulerHit { int monitor = -1; bool vertical = false; double value = 0; };
+    struct EdgeHit { int monitor = -1; bool vertical = false; };   // vertical = left/right edge
 
     void Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius, bool edit, bool pick);
     void Pick(int mon, int zone);
@@ -65,6 +69,10 @@ private:
 
     CPoint ToScreen(CPoint client) const { return client + frameRect_.TopLeft(); }
     RulerHit HitRuler(CPoint screen) const;
+    EdgeHit HitEdge(CPoint screen) const;
+    bool HitEye(CPoint screen, int& mon, int& zone) const;
+    wt::Rect EyeRect(const wt::MonitorLayout& m, const wt::Zone& z) const;
+    bool Shows(const wt::Zone& z) const { return edit_ || !z.hidden; }
     void UpdateHover(CPoint screen);
     CRect CloseButtonRect() const;   // screen px
     CRect EditButtonRect() const;    // picker only: switch to zone editing (left of the X)
@@ -82,6 +90,10 @@ private:
     int hoverMon_ = -1, hoverZone_ = -1;
     RulerHit hoverRuler_, dragRuler_;
     bool dragging_ = false;
+    EdgeHit pendingNew_, hoverEdge_;   // pulling a new ruler out of a screen edge
+    bool removeArmed_ = false;         // dragged ruler is back at an edge: dropping removes it
+    int hoverEyeMon_ = -1, hoverEyeZone_ = -1;
+    std::vector<std::wstring> lost_;
     bool hoverClose_ = false;
     bool hoverEdit_ = false;
     bool hoverSettings_ = false;

@@ -43,7 +43,7 @@ SnapResult SnapEngine::Evaluate(const Rect& start, const Rect& cur, int cx, int 
     // 1) Move + cursor on a zone's rhombus => fill that zone.
     if (isMove) {
         for (int i = 0; i < (int)m.zones.size(); ++i) {
-            if (OnIcon(m, m.zones[i], cx, cy)) {
+            if (!m.zones[i].hidden && OnIcon(m, m.zones[i], cx, cy)) {
                 res.kind = SnapKind::FillZone;
                 res.zone = i;
                 res.target = m.ZoneRect(m.zones[i]);

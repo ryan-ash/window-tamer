@@ -55,7 +55,14 @@ int CTrayWnd::OnCreate(LPCREATESTRUCT cs) {
 
     icon_ = (HICON)::LoadImageW(AfxGetInstanceHandle(), MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
                                 ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), 0);
-    savedText_ = winutil::LoadLayoutText();
+    {
+        std::wstring text = winutil::LoadLayoutText();
+        config_ = wt::Parse(text);
+        if (!text.empty() && text.rfind(L"version 3", 0) != 0) {   // older file: keep a copy, save the new format
+            winutil::SaveDataText(L"layout-v2-backup.txt", text);
+            SaveConfig();
+        }
+    }
     overlay_.Create(this);
     menu_.Create(this);
     pickerHotkey_ = winutil::LoadPickerHotkey();
@@ -161,7 +168,7 @@ void CTrayWnd::RefreshMenu() {
     std::vector<CTrayMenuWnd::Shortcut> list;
     shortcutZones_.clear();
     list.push_back({ L"Zone picker", pickerHotkey_, {}, true, false });
-    shortcutZones_.push_back(L"");
+    shortcutZones_.push_back(0);
     if (!layouts_.empty()) {
         static const wchar_t* order[] = { L"Top-left", L"Top-right", L"Left half", L"Fullscreen", L"Right half",
                                           L"Bottom-left", L"Top half", L"Bottom half", L"Bottom-right" };
@@ -175,7 +182,7 @@ void CTrayWnd::RefreshMenu() {
         for (int i : idx) {
             const auto& z = zones[i];
             list.push_back({ z.name, z.hotkey, z.bounds, false, z.maximize });
-            shortcutZones_.push_back(z.name);
+            shortcutZones_.push_back(z.id);
         }
     }
     menu_.SetShortcuts(std::move(list));
@@ -192,7 +199,7 @@ LRESULT CTrayWnd::OnMenuListen(WPARAM on, LPARAM) {
 LRESULT CTrayWnd::OnMenuShortcut(WPARAM index, LPARAM lp) {
     if (index >= shortcutZones_.size()) return 0;
     wt::Hotkey hk{ LOWORD(lp), HIWORD(lp) };
-    if (shortcutZones_[index].empty()) {   // the zone picker
+    if (!shortcutZones_[index]) {          // the zone picker
         if (hk.Empty()) return 0;          // it always needs a shortcut
         wt::Hotkey old = pickerHotkey_;
         pickerHotkey_ = hk;
@@ -203,17 +210,15 @@ LRESULT CTrayWnd::OnMenuShortcut(WPARAM index, LPARAM lp) {
             pickerHotkey_ = old;
         }
     } else {
-        // Same zone name on every monitor gets the key; a zone that had this key loses it.
-        const std::wstring& name = shortcutZones_[index];
+        // The same zone on every monitor gets the key; a zone that had this key loses it.
+        const uint64_t zid = shortcutZones_[index];
         for (auto* set : { &layouts_, &editLayouts_ })
-            for (auto& m : *set)
-                for (auto& z : m.zones) {
-                    if (z.name == name) z.hotkey = hk;
-                    else if (!hk.Empty() && z.hotkey == hk) z.hotkey = {};
-                }
+            for (auto& m : *set) {
+                m.SetHotkey(m.FindZone(zid), hk);
+                if (set == &layouts_) config_.Store(config_.active, m);
+            }
         engine_ = std::make_unique<wt::SnapEngine>(layouts_);
-        savedText_ = wt::Serialize(layouts_);
-        winutil::SaveLayoutText(savedText_);
+        SaveConfig();
     }
     RefreshMenu();
     return 0;
@@ -303,10 +308,18 @@ LRESULT CTrayWnd::OnOverlayEdited(WPARAM, LPARAM) {
 
 void CTrayWnd::SaveEdits() {
     layouts_ = editLayouts_;
+    for (const auto& m : layouts_) config_.Store(config_.active, m);
     engine_ = std::make_unique<wt::SnapEngine>(layouts_);
-    savedText_ = wt::Serialize(layouts_);
-    winutil::SaveLayoutText(savedText_);
+    SaveConfig();
+    std::vector<std::wstring> lost = overlay_.TakeLostHotkeys();
+    if (!lost.empty()) {
+        std::wstring text = L"That ruler is gone, and so are the shortcuts of ";
+        for (size_t i = 0; i < lost.size(); ++i) text += (i ? L", " : L"") + lost[i];
+        Notify((text + L".").c_str());
+    }
 }
+
+void CTrayWnd::SaveConfig() { winutil::SaveLayoutText(wt::Serialize(config_)); }
 
 // ---------- zone picker ----------
 
@@ -358,8 +371,7 @@ void CTrayWnd::Notify(const wchar_t* text) {
 void CTrayWnd::RebuildLayouts() {
     if (editing_ && !layouts_.empty()) return;   // don't pull the rug from under the editor
     layouts_.clear();
-    for (const auto& mon : winutil::Monitors()) layouts_.push_back(wt::DefaultLayout(mon.workArea, mon.id));
-    wt::ApplySaved(layouts_, savedText_);
+    for (const auto& mon : winutil::Monitors()) layouts_.push_back(config_.Build(config_.active, mon.id, mon.workArea));
     engine_ = std::make_unique<wt::SnapEngine>(layouts_);
 }
 
