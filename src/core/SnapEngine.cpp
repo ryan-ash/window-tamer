@@ -1,6 +1,9 @@
 #include "SnapEngine.h"
 #include <climits>
+#include <cmath>
 #include <cstdlib>
+#include <algorithm>
+#include <numeric>
 
 namespace wt {
 
@@ -17,9 +20,55 @@ int SnapEngine::MonitorAt(int x, int y) const {
     return best;
 }
 
+std::vector<IconPos> IconCenters(const MonitorLayout& m, int R, bool includeHidden) {
+    const int n = (int)m.zones.size();
+    std::vector<IconPos> pos(n);
+    for (int i = 0; i < n; ++i) { Rect r = m.ZoneRect(m.zones[i]); pos[i] = { r.CenterX(), r.CenterY() }; }
+
+    // Group icons that touch (diamonds: Manhattan distance), transitively.
+    const int touch = 2 * R + 8;
+    std::vector<int> group(n);
+    std::iota(group.begin(), group.end(), 0);
+    auto root = [&](int i) { while (group[i] != i) i = group[i] = group[group[i]]; return i; };
+    auto shown = [&](int i) { return includeHidden || !m.zones[i].hidden; };
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j)
+            if (shown(i) && shown(j) && std::abs(pos[i].x - pos[j].x) + std::abs(pos[i].y - pos[j].y) < touch)
+                group[root(i)] = root(j);
+
+    const double kPi = 3.14159265358979;
+    std::vector<IconPos> out = pos;
+    for (int g = 0; g < n; ++g) {
+        std::vector<int> members;
+        for (int i = 0; i < n; ++i) if (shown(i) && root(i) == g) members.push_back(i);
+        const int k = (int)members.size();
+        if (k < 2) continue;
+        double cx = 0, cy = 0;
+        for (int i : members) { cx += pos[i].x; cy += pos[i].y; }
+        cx /= k; cy /= k;
+        // Keep each icon's own direction from the average (ties: zone order), then even out the angles.
+        std::vector<std::pair<double, int>> byAngle;
+        for (int idx = 0; idx < k; ++idx) {
+            int i = members[idx];
+            double dx = pos[i].x - cx, dy = pos[i].y - cy;
+            double a = (std::abs(dx) + std::abs(dy) < 1) ? 2 * kPi * idx / k - kPi / 2 : std::atan2(dy, dx);
+            byAngle.push_back({ a, i });
+        }
+        std::sort(byAngle.begin(), byAngle.end());
+        // Radius so neighbours on the circle are `touch` apart (diamond corners need the full gap).
+        const double radius = (touch + 8) / (2 * std::sin(kPi / k));
+        const double start = byAngle[0].first;
+        for (int idx = 0; idx < k; ++idx) {
+            double a = start + 2 * kPi * idx / k;
+            out[byAngle[idx].second] = { int(std::lround(cx + radius * std::cos(a))), int(std::lround(cy + radius * std::sin(a))) };
+        }
+    }
+    return out;
+}
+
 bool SnapEngine::OnIcon(const MonitorLayout& m, const Zone& z, int x, int y) const {
-    Rect r = m.ZoneRect(z);
-    return std::abs(x - r.CenterX()) + std::abs(y - r.CenterY()) <= s_.iconRadiusPx;
+    IconPos c = IconCenters(m, s_.iconRadiusPx, false)[&z - m.zones.data()];
+    return std::abs(x - c.x) + std::abs(y - c.y) <= s_.iconRadiusPx;
 }
 
 std::optional<int> SnapEngine::Nearest(const std::vector<int>& lines, int edge, int& bestDist) const {

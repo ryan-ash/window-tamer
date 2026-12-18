@@ -239,9 +239,13 @@ COverlayWnd::EdgeHit COverlayWnd::HitEdge(CPoint p) const {
     return {};
 }
 
+wt::IconPos COverlayWnd::Icon(const wt::MonitorLayout& m, const wt::Zone& z) const {
+    return wt::IconCenters(m, iconRadius_, edit_)[&z - m.zones.data()];
+}
+
 wt::Rect COverlayWnd::EyeRect(const wt::MonitorLayout& m, const wt::Zone& z) const {
-    wt::Rect r = m.ZoneRect(z);
-    int x = r.CenterX() - iconRadius_ - 8 - kEyeSize, y = r.CenterY() - kEyeSize / 2;
+    wt::IconPos c = Icon(m, z);
+    int x = c.x - iconRadius_ - 8 - kEyeSize, y = c.y - kEyeSize / 2;
     return { x, y, x + kEyeSize, y + kEyeSize };
 }
 
@@ -356,8 +360,8 @@ void COverlayWnd::UpdateHover(CPoint p) {
         if (!m.workArea.Contains(p.x, p.y)) continue;
         for (int zi = 0; zi < (int)m.zones.size(); ++zi) {
             if (!Shows(m.zones[zi])) continue;
-            wt::Rect r = m.ZoneRect(m.zones[zi]);
-            long long dx = p.x - r.CenterX(), dy = p.y - r.CenterY(), d = dx * dx + dy * dy;
+            wt::IconPos c = Icon(m, m.zones[zi]);
+            long long dx = p.x - c.x, dy = p.y - c.y, d = dx * dx + dy * dy;
             if (d < bestD) { bestD = d; mon = mi; zone = zi; }
         }
     }
@@ -517,8 +521,8 @@ bool COverlayWnd::RecordKey(UINT vk, int mods) {
 
 void COverlayWnd::DrawZoneIcon(Graphics& g, const wt::MonitorLayout& m, const wt::Zone& z, bool active, bool hover) {
     const CRect& o = frameRect_;
-    const wt::Rect zr = m.ZoneRect(z);
-    const REAL cx = REAL(zr.CenterX() - o.left), cy = REAL(zr.CenterY() - o.top);
+    const wt::IconPos ic = Icon(m, z);
+    const REAL cx = REAL(ic.x - o.left), cy = REAL(ic.y - o.top);
     const REAL R = REAL(iconRadius_);
 
     PointF diamond[4] = { {cx, cy - R}, {cx + R, cy}, {cx, cy + R}, {cx - R, cy} };
@@ -716,6 +720,24 @@ void COverlayWnd::Render() {
                         g.FillRectangle(&hiddenFill, zr);
                         g.FillRectangle(&stripes, zr);
                     }
+                // Edge bands: rulers are pulled out of any monitor edge, so show where that works.
+                {
+                    const EdgeHit& on = pendingNew_.monitor >= 0 ? pendingNew_ : hoverEdge_;
+                    const REAL b = REAL(kEdgeGrab);
+                    auto band = [&](RectF r, bool vertical) {
+                        const bool lit = on.monitor == mi && on.vertical == vertical;
+                        SolidBrush fill(Color(lit ? 90 : 38, theme::Accent.GetR(), theme::Accent.GetG(), theme::Accent.GetB()));
+                        g.FillRectangle(&fill, r);
+                    };
+                    band(RectF(area.X, area.Y, b, area.Height), true);
+                    band(RectF(area.GetRight() - b, area.Y, b, area.Height), true);
+                    band(RectF(area.X + b, area.Y, area.Width - 2 * b, b), false);
+                    band(RectF(area.X + b, area.GetBottom() - b, area.Width - 2 * b, b), false);
+                    Pen line(Color(120, theme::Accent.GetR(), theme::Accent.GetG(), theme::Accent.GetB()), 1.0f);
+                    RectF inner(area.X + b, area.Y + b, area.Width - 2 * b, area.Height - 2 * b);
+                    line.SetDashStyle(DashStyleDot);
+                    g.DrawRectangle(&line, inner);
+                }
                 // Screen edge the mouse is on: a stub showing a ruler can be pulled out of it.
                 const EdgeHit& eh = pendingNew_.monitor >= 0 ? pendingNew_ : hoverEdge_;
                 if (eh.monitor == mi && !dragging_) {

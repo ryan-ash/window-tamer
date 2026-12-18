@@ -81,6 +81,7 @@ private:
     EdgeHit HitEdge(CPoint screen) const;
     bool HitEye(CPoint screen, int& mon, int& zone) const;
     wt::Rect EyeRect(const wt::MonitorLayout& m, const wt::Zone& z) const;
+    wt::IconPos Icon(const wt::MonitorLayout& m, const wt::Zone& z) const;   // spread when icons overlap
     bool Shows(const wt::Zone& z) const { return edit_ || !z.hidden; }
     bool TabsShown() const { return layouts_ && !layouts_->empty() && (edit_ || tabCount_ > 1); }
     void TabTriangle(int i, Gdiplus::PointF out[3], Gdiplus::PointF* centroid = nullptr) const;   // screen px

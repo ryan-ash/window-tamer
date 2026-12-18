@@ -159,6 +159,17 @@ int main() {
     CHECK((byName(v2.Build(0, L"A", {0, 0, 1000, 1000}), L"Left half").hotkey == Hotkey{100, 0}));
     CHECK(Parse(L"").layouts.size() == 1);
 
+    // Icons that would overlap get spread around their average spot.
+    MonitorLayout ov = DefaultLayout({0, 0, 1000, 1000});
+    ov.MoveRuler(true, 0.5, 0.25);
+    ov.AddRuler(true, 0.75);                     // "Column 2" now shares the centre with Fullscreen
+    auto ic = IconCenters(ov, 36, false);
+    for (size_t i = 0; i < ic.size(); ++i)
+        for (size_t j = i + 1; j < ic.size(); ++j)
+            CHECK(std::abs(ic[i].x - ic[j].x) + std::abs(ic[i].y - ic[j].y) >= 2 * 36 + 8);
+    auto plain = IconCenters(DefaultLayout({0, 0, 1000, 1000}), 36, false);
+    CHECK(plain[0].x == 250 && plain[0].y == 250);   // no overlap: icons stay at the zone centre
+
     // Position cache roundtrip, paths with spaces, maximized flag, zone id.
     PositionCache pc;
     pc[L"c:\\program files\\app\\a.exe"] = { {10, 20, 810, 620}, false, L"\\\\.\\DISPLAY1", 0x1234 };

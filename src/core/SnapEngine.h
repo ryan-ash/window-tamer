@@ -5,6 +5,12 @@
 
 namespace wt {
 
+// Where each zone's icon sits (screen px). Normally the zone's centre; icons that would overlap
+// are spread evenly on a circle around their average spot, keeping their direction from it.
+// Hidden zones are left out of the spreading unless includeHidden (edit mode shows them).
+struct IconPos { int x = 0, y = 0; };
+std::vector<IconPos> IconCenters(const MonitorLayout& m, int iconRadius, bool includeHidden);
+
 enum class SnapKind { None, Edges, FillZone };
 
 struct SnapResult {
