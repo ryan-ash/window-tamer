@@ -12,6 +12,30 @@ constexpr int kCloseSize = 44;
 constexpr int kEdgeGrab = 10;          // px from a screen edge that pulls out a new ruler
 constexpr int kRemovePx = 20;          // a ruler dropped this close to an edge is removed
 constexpr int kEyeSize = 22;
+// Layout tabs: ~32px triangles, alternating up/down, interlocked with a ~6px gap. Down ones are
+// dropped by a third of the height so every centroid (and number) sits on one line.
+constexpr float kTabW = 36, kTabH = 32;
+constexpr float kTabStep = 31;         // 18 (half width) + 18*11/32 (the drop, along the slope) + ~6.9 (6px gap)
+constexpr float kTabDrop = kTabH / 3;
+constexpr int kTabX = 20, kTabY = 16;
+
+bool InTriangle(const PointF t[3], float x, float y) {
+    auto side = [&](const PointF& a, const PointF& b) { return (b.X - a.X) * (y - a.Y) - (b.Y - a.Y) * (x - a.X); };
+    float d1 = side(t[0], t[1]), d2 = side(t[1], t[2]), d3 = side(t[2], t[0]);
+    bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(neg && pos);
+}
+
+void DrawBin(Graphics& g, RectF r, const Color& col) {
+    Pen pen(col, 1.4f);
+    const REAL cx = r.X + r.Width / 2;
+    g.DrawLine(&pen, r.X + 1, r.Y + 3, r.GetRight() - 1, r.Y + 3);          // lid
+    g.DrawLine(&pen, cx - 2, r.Y + 1, cx + 2, r.Y + 1);                      // handle
+    PointF can[4] = { {r.X + 2.5f, r.Y + 4.5f}, {r.GetRight() - 2.5f, r.Y + 4.5f},
+                      {r.GetRight() - 3.5f, r.GetBottom()}, {r.X + 3.5f, r.GetBottom()} };
+    g.DrawPolygon(&pen, can, 4);
+    g.DrawLine(&pen, cx, r.Y + 7, cx, r.GetBottom() - 2.5f);
+}
 
 // Eye button: open = zone shown while dragging, crossed = hidden.
 void DrawEye(Graphics& g, RectF r, bool hidden, bool hot) {
@@ -70,6 +94,7 @@ void COverlayWnd::Begin(std::vector<wt::MonitorLayout>* layouts, int iconRadius,
     pendingNew_ = hoverEdge_ = {};
     removeArmed_ = false;
     hoverEyeMon_ = hoverEyeZone_ = -1;
+    hoverTab_ = hoverTrash_ = -1;
 
     // Drag mode lets every click through; edit and pick modes take mouse + keyboard.
     if (edit || pick) ModifyStyleEx(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, 0);
@@ -231,6 +256,97 @@ bool COverlayWnd::HitEye(CPoint p, int& mon, int& zone) const {
     return false;
 }
 
+// ---------- layout tabs ----------
+
+void COverlayWnd::TabTriangle(int i, PointF out[3], PointF* centroid) const {
+    const wt::Rect& wa = (*layouts_)[0].workArea;
+    const float x0 = float(wa.left + kTabX), y0 = float(wa.top + kTabY);
+    const float cx = x0 + kTabW / 2 + i * kTabStep;
+    if (i % 2 == 0) {   // up
+        out[0] = { cx, y0 }; out[1] = { cx + kTabW / 2, y0 + kTabH }; out[2] = { cx - kTabW / 2, y0 + kTabH };
+        if (centroid) *centroid = { cx, y0 + kTabH * 2 / 3 };
+    } else {            // down
+        const float t = y0 + kTabDrop;
+        out[0] = { cx - kTabW / 2, t }; out[1] = { cx + kTabW / 2, t }; out[2] = { cx, t + kTabH };
+        if (centroid) *centroid = { cx, t + kTabH / 3 };
+    }
+}
+
+wt::Rect COverlayWnd::TrashRect(int i) const {
+    const wt::Rect& wa = (*layouts_)[0].workArea;
+    int cx = int(wa.left + kTabX + kTabW / 2 + i * kTabStep), y = int(wa.top + kTabY + kTabDrop + kTabH + 7);
+    return { cx - 7, y, cx + 7, y + 15 };
+}
+
+int COverlayWnd::TabAt(CPoint p) const {
+    if (!TabsShown()) return -1;
+    const int n = tabCount_ + (edit_ ? 1 : 0);   // edit mode: the "+" tab after the last one
+    for (int i = 0; i < n; ++i) {
+        PointF t[3];
+        TabTriangle(i, t);
+        if (InTriangle(t, float(p.x), float(p.y))) return i;
+    }
+    return -1;
+}
+
+int COverlayWnd::TrashAt(CPoint p) const {
+    if (!edit_ || !TabsShown() || tabCount_ < 2) return -1;
+    for (int i = 0; i < tabCount_; ++i) {
+        wt::Rect r = TrashRect(i);
+        r.left -= 3; r.right += 3; r.top -= 3; r.bottom += 3;
+        if (r.Contains(p.x, p.y)) return i;
+    }
+    return -1;
+}
+
+void COverlayWnd::Refresh() {
+    if (dragging_ || pendingNew_.monitor >= 0) ReleaseCapture();
+    dragging_ = false;
+    pendingNew_ = {};
+    removeArmed_ = false;
+    snap_ = {};
+    hoverMon_ = hoverZone_ = hoverEyeMon_ = hoverEyeZone_ = -1;
+    hoverRuler_ = dragRuler_ = {};
+    if (edit_ || pick_) {
+        CPoint p;
+        ::GetCursorPos(&p);
+        UpdateHover(p);
+    }
+    Render();
+}
+
+void COverlayWnd::DrawTabs(Graphics& g) {
+    const CRect& o = frameRect_;
+    FontFamily ff(L"Segoe UI");
+    Font font(&ff, 13, FontStyleBold, UnitPixel);
+    StringFormat fmt;
+    fmt.SetAlignment(StringAlignmentCenter);
+    fmt.SetLineAlignment(StringAlignmentCenter);
+    SolidBrush text(Color(255, 205, 205, 210));
+    const int n = tabCount_ + (edit_ ? 1 : 0);
+    for (int i = 0; i < n; ++i) {
+        PointF t[3], c;
+        TabTriangle(i, t, &c);
+        for (auto& p : t) { p.X -= o.left; p.Y -= o.top; }
+        c.X -= o.left; c.Y -= o.top;
+        const bool active = i == tabActive_, hot = i == hoverTab_, plus = i == tabCount_;
+        SolidBrush fill(Color(active ? 230 : 128, 0x2a, 0x2a, 0x2e));   // #2a2a2e, 90% active / 50%
+        g.FillPolygon(&fill, t, 3);
+        if (active || hot) {
+            Pen edge(theme::Accent, active ? 2.0f : 1.2f);
+            g.DrawPolygon(&edge, t, 3);
+        }
+        std::wstring label = plus ? L"+" : std::to_wstring(i + 1);
+        SolidBrush accentText(theme::Accent);
+        g.DrawString(label.c_str(), -1, &font, RectF(c.X - 14, c.Y - 9, 28, 18), &fmt, active ? &accentText : &text);
+    }
+    if (edit_ && tabCount_ > 1)
+        for (int i = 0; i < tabCount_; ++i) {
+            RectF r = Local(TrashRect(i), o);
+            DrawBin(g, r, i == hoverTrash_ ? theme::CloseBgHover : Color(150, 170, 170, 180));
+        }
+}
+
 void COverlayWnd::UpdateHover(CPoint p) {
     // Target zone = the one whose icon is nearest the cursor (zones overlap, icons don't).
     int mon = -1, zone = -1;
@@ -252,10 +368,11 @@ void COverlayWnd::UpdateHover(CPoint p) {
     bool close = CloseButtonRect().PtInRect(p) != FALSE;
     bool editBtn = EditButtonRect().PtInRect(p) != FALSE;
     bool setBtn = SettingsButtonRect().PtInRect(p) != FALSE;
-    if (close || editBtn || setBtn) { mon = zone = -1; edge = {}; }   // over a corner button: no zone under it
+    const int tab = TabAt(p), trash = TrashAt(p);
+    if (close || editBtn || setBtn || tab >= 0 || trash >= 0) { mon = zone = -1; edge = {}; ruler = {}; }   // over a button: no zone under it
     if (edge.monitor != hoverEdge_.monitor || edge.vertical != hoverEdge_.vertical ||
-        eyeMon != hoverEyeMon_ || eyeZone != hoverEyeZone_) {
-        hoverEdge_ = edge; hoverEyeMon_ = eyeMon; hoverEyeZone_ = eyeZone;
+        eyeMon != hoverEyeMon_ || eyeZone != hoverEyeZone_ || tab != hoverTab_ || trash != hoverTrash_) {
+        hoverEdge_ = edge; hoverEyeMon_ = eyeMon; hoverEyeZone_ = eyeZone; hoverTab_ = tab; hoverTrash_ = trash;
         Render();
     }
 
@@ -310,6 +427,17 @@ void COverlayWnd::OnLButtonDown(UINT, CPoint pt) {
         if (notify_) notify_->PostMessage(WM_OVERLAY_SETTINGS, MAKEWPARAM(s.CenterPoint().x, 0), s.bottom);
         return;
     }
+    if (int tab = TabAt(p); tab >= 0) {   // switch layout ("+" adds one)
+        if (notify_) {
+            if (tab == tabCount_) notify_->PostMessage(WM_OVERLAY_LAYOUTADD);
+            else notify_->PostMessage(WM_OVERLAY_LAYOUT, WPARAM(tab));
+        }
+        return;
+    }
+    if (int bin = TrashAt(p); bin >= 0) {
+        if (notify_) notify_->PostMessage(WM_OVERLAY_LAYOUTDEL, WPARAM(bin));
+        return;
+    }
     if (pick_) {   // click anywhere = pick the highlighted zone
         UpdateHover(p);
         if (hoverZone_ >= 0) Pick(hoverMon_, hoverZone_);
@@ -357,7 +485,8 @@ BOOL COverlayWnd::OnSetCursor(CWnd* wnd, UINT hit, UINT msg) {
         const EdgeHit& e = pendingNew_.monitor >= 0 ? pendingNew_ : hoverEdge_;
         LPCWSTR cur = r.monitor >= 0 && !hoverClose_ ? (r.vertical ? IDC_SIZEWE : IDC_SIZENS)
                     : e.monitor >= 0 ? (e.vertical ? IDC_SIZEWE : IDC_SIZENS)
-                    : hoverClose_ || hoverEdit_ || hoverSettings_ || hoverEyeZone_ >= 0 ? IDC_HAND : IDC_ARROW;
+                    : hoverClose_ || hoverEdit_ || hoverSettings_ || hoverEyeZone_ >= 0 || hoverTab_ >= 0 || hoverTrash_ >= 0
+                        ? IDC_HAND : IDC_ARROW;
         ::SetCursor(::LoadCursorW(nullptr, cur));
         return TRUE;
     }
@@ -657,6 +786,7 @@ void COverlayWnd::Render() {
             r.Inflate(-1.5f, -1.5f);
             g.DrawRectangle(&frame, r);
         }
+        if (TabsShown()) DrawTabs(g);
         if (edit_ || pick_) DrawEditExtras(g);
     }
     EndFrame();

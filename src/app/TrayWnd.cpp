@@ -37,6 +37,9 @@ BEGIN_MESSAGE_MAP(CTrayWnd, CFrameWnd)
     ON_MESSAGE(WM_OVERLAY_EDITED, &CTrayWnd::OnOverlayEdited)
     ON_MESSAGE(WM_OVERLAY_TOEDIT, &CTrayWnd::OnOverlayToEdit)
     ON_MESSAGE(WM_OVERLAY_SETTINGS, &CTrayWnd::OnOverlaySettings)
+    ON_MESSAGE(WM_OVERLAY_LAYOUT, &CTrayWnd::OnOverlayLayout)
+    ON_MESSAGE(WM_OVERLAY_LAYOUTADD, &CTrayWnd::OnOverlayLayoutAdd)
+    ON_MESSAGE(WM_OVERLAY_LAYOUTDEL, &CTrayWnd::OnOverlayLayoutDel)
     ON_MESSAGE(WM_TRAYMENU_SHORTCUT, &CTrayWnd::OnMenuShortcut)
     ON_MESSAGE(WM_TRAYMENU_LISTEN, &CTrayWnd::OnMenuListen)
     ON_MESSAGE(WM_TRAYMENU_COLOR, &CTrayWnd::OnMenuColor)
@@ -370,9 +373,65 @@ void CTrayWnd::Notify(const wchar_t* text) {
 
 void CTrayWnd::RebuildLayouts() {
     if (editing_ && !layouts_.empty()) return;   // don't pull the rug from under the editor
+    BuildLayouts();
+}
+
+void CTrayWnd::BuildLayouts() {
     layouts_.clear();
     for (const auto& mon : winutil::Monitors()) layouts_.push_back(config_.Build(config_.active, mon.id, mon.workArea));
     engine_ = std::make_unique<wt::SnapEngine>(layouts_);
+    overlay_.SetTabs(int(config_.layouts.size()), config_.active);
+}
+
+// ---------- layouts (global tabs) ----------
+
+void CTrayWnd::SwitchLayout(int index) {
+    if (index < 0 || index >= (int)config_.layouts.size()) return;
+    if (editing_) SaveEdits();
+    config_.active = index;
+    SaveConfig();
+    BuildLayouts();
+    forcedMon_ = forcedZone_ = -1;
+    if (editing_) editLayouts_ = layouts_;
+    else RegisterHotkeys();   // keys are per layout
+    overlay_.Refresh();
+    RefreshMenu();
+}
+
+LRESULT CTrayWnd::OnOverlayLayout(WPARAM index, LPARAM) { SwitchLayout(int(index)); return 0; }
+
+LRESULT CTrayWnd::OnOverlayLayoutAdd(WPARAM, LPARAM) {   // new layout: the 2x2 centred split everywhere
+    if (!editing_) return 0;
+    SaveEdits();
+    SwitchLayout(config_.AddLayout());
+    return 0;
+}
+
+LRESULT CTrayWnd::OnOverlayLayoutDel(WPARAM index, LPARAM) {   // later tabs move down a number
+    if (!editing_ || config_.layouts.size() < 2) return 0;
+    SaveEdits();
+    config_.RemoveLayout(int(index));
+    SaveConfig();
+    BuildLayouts();
+    editLayouts_ = layouts_;
+    overlay_.Refresh();
+    RefreshMenu();
+    return 0;
+}
+
+bool CTrayWnd::OnLayoutKey(const wt::Hotkey& hk) {
+    if (hk.mods || !(dragged_ || editing_ || overlay_.IsPicking())) return false;
+    int n = hk.vk >= '1' && hk.vk <= '9' ? hk.vk - '0' : hk.vk >= VK_NUMPAD1 && hk.vk <= VK_NUMPAD9 ? hk.vk - VK_NUMPAD0 : 0;
+    if (n) {
+        if (n > (int)config_.layouts.size()) return false;
+        PostMessage(WM_OVERLAY_LAYOUT, n - 1);
+        return true;
+    }
+    if (editing_ && (hk.vk == VK_ADD || hk.vk == VK_OEM_PLUS)) {   // "+", "=" (same key) and Num+
+        PostMessage(WM_OVERLAY_LAYOUTADD);
+        return true;
+    }
+    return false;
 }
 
 void CTrayWnd::OnDisplayChange(UINT, int, int) { RebuildLayouts(); RegisterHotkeys(); }
@@ -434,7 +493,7 @@ LRESULT CALLBACK CTrayWnd::KeyboardProc(int code, WPARAM wp, LPARAM lp) {
     if (code == HC_ACTION && self_ && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN)) {
         auto* k = reinterpret_cast<KBDLLHOOKSTRUCT*>(lp);
         wt::Hotkey hk{ int(k->vkCode), winutil::CurrentModifiers() };
-        if (!IsModifierVk(k->vkCode) && (self_->OnDragKey(hk) || self_->OnPickKey(hk) ||
+        if (!IsModifierVk(k->vkCode) && (self_->OnDragKey(hk) || self_->OnPickKey(hk) || self_->OnLayoutKey(hk) ||
                                          (self_->editing_ && self_->overlay_.RecordKey(k->vkCode, hk.mods))))
             return 1;   // swallow: the dragged app shouldn't see it
     }
@@ -483,6 +542,7 @@ void CTrayWnd::OnMoveSizeStart(HWND hwnd) {
     dragged_ = hwnd;
     dragStart_ = winutil::VisibleFrame(hwnd);
     forcedMon_ = forcedZone_ = -1;
+    dwellTab_ = -1;
     overlay_.ShowDrag(layouts_, engine_->Settings().iconRadiusPx, dragStart_);
     kbHook_ = ::SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, ::GetModuleHandleW(nullptr), 0);
     SetTimer(kDragTimer, kDragTimerMs, nullptr);
@@ -505,6 +565,13 @@ wt::SnapResult CTrayWnd::EvaluateNow() const {
 void CTrayWnd::OnTimer(UINT_PTR id) {
     if (id != kDragTimer) { CFrameWnd::OnTimer(id); return; }
     if (!dragged_ || !::IsWindow(dragged_)) { OnMoveSizeEnd(dragged_); return; }
+    // Hovering a layout tab for ~250 ms switches to that layout mid-drag.
+    POINT pt;
+    ::GetCursorPos(&pt);
+    int tab = overlay_.TabAt(pt);
+    overlay_.SetHoverTab(tab);
+    if (tab != dwellTab_) { dwellTab_ = tab; dwellStart_ = ::GetTickCount64(); }
+    else if (tab >= 0 && tab != config_.active && ::GetTickCount64() - dwellStart_ >= 250) SwitchLayout(tab);
     overlay_.UpdateDrag(EvaluateNow(), winutil::VisibleFrame(dragged_));
 }
 

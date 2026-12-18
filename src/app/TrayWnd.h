@@ -20,6 +20,9 @@ protected:
     afx_msg LRESULT OnOverlayEdited(WPARAM, LPARAM);
     afx_msg LRESULT OnOverlayToEdit(WPARAM, LPARAM);
     afx_msg LRESULT OnOverlaySettings(WPARAM, LPARAM);
+    afx_msg LRESULT OnOverlayLayout(WPARAM, LPARAM);
+    afx_msg LRESULT OnOverlayLayoutAdd(WPARAM, LPARAM);
+    afx_msg LRESULT OnOverlayLayoutDel(WPARAM, LPARAM);
     void SaveEdits();
     afx_msg LRESULT OnMenuShortcut(WPARAM, LPARAM);
     afx_msg LRESULT OnMenuListen(WPARAM, LPARAM);
@@ -40,6 +43,7 @@ private:
     void OnMoveSizeEnd(HWND hwnd);
     bool OnDragKey(const wt::Hotkey& hk);
     bool OnPickKey(const wt::Hotkey& hk);
+    bool OnLayoutKey(const wt::Hotkey& hk);   // 1..9 switch layouts while the overlay is up, + adds one (edit)
     wt::SnapResult EvaluateNow() const;
 
     // tray
@@ -58,6 +62,8 @@ private:
 
     // layouts & hotkeys
     void RebuildLayouts();
+    void BuildLayouts();                       // from config_ for the active layout, even mid-edit
+    void SwitchLayout(int index);              // tabs are global: every monitor switches
     void RegisterHotkeys();
     void UnregisterHotkeys();
 
@@ -82,6 +88,8 @@ private:
     HWND dragged_ = nullptr;
     wt::Rect dragStart_;
     int forcedMon_ = -1, forcedZone_ = -1;     // zone picked by hotkey during the drag
+    int dwellTab_ = -1;                        // layout tab the dragged window hovers (switches after 250 ms)
+    ULONGLONG dwellStart_ = 0;
 
     std::vector<wt::Hotkey> globalHotkeys_;    // index = RegisterHotKey id
 

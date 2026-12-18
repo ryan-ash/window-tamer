@@ -12,6 +12,9 @@
 #define WM_OVERLAY_SETTINGS (WM_APP + 14) // picker: the settings button was clicked
 #define WM_OVERLAY_EDITED (WM_APP + 12)  // edit mode: a line moved or a key was bound (save it)
 #define WM_OVERLAY_PICK  (WM_APP + 11)   // pick mode: wParam = monitor, lParam = zone
+#define WM_OVERLAY_LAYOUT (WM_APP + 15)  // a layout tab was clicked: wParam = layout index
+#define WM_OVERLAY_LAYOUTADD (WM_APP + 16) // edit mode: the "+" tab
+#define WM_OVERLAY_LAYOUTDEL (WM_APP + 17) // edit mode: a tab's bin, wParam = layout index
 
 class COverlayWnd : public CLayeredWnd {
 public:
@@ -43,6 +46,12 @@ public:
     // Zone currently highlighted under the cursor (-1 if none).
     int HoverMonitor() const { return hoverMon_; }
     int HoverZone() const { return hoverZone_; }
+    // Layout tabs (top-left of the primary monitor): shown in edit mode, and while dragging or
+    // picking when there's more than one layout.
+    void SetTabs(int count, int active) { tabCount_ = count; tabActive_ = active; }
+    int TabAt(CPoint screen) const;     // layout index under the point, -1 none (the "+" tab = count)
+    void Refresh();                     // the layouts were swapped underneath: re-hover, redraw
+    void SetHoverTab(int tab) { if (tab != hoverTab_) { hoverTab_ = tab; Render(); } }   // drag mode
     // Names of zones whose own hotkey went with a removed ruler (since the last call).
     std::vector<std::wstring> TakeLostHotkeys() { auto v = std::move(lost_); lost_.clear(); return v; }
 
@@ -73,6 +82,11 @@ private:
     bool HitEye(CPoint screen, int& mon, int& zone) const;
     wt::Rect EyeRect(const wt::MonitorLayout& m, const wt::Zone& z) const;
     bool Shows(const wt::Zone& z) const { return edit_ || !z.hidden; }
+    bool TabsShown() const { return layouts_ && !layouts_->empty() && (edit_ || tabCount_ > 1); }
+    void TabTriangle(int i, Gdiplus::PointF out[3], Gdiplus::PointF* centroid = nullptr) const;   // screen px
+    wt::Rect TrashRect(int i) const;
+    int TrashAt(CPoint screen) const;
+    void DrawTabs(Gdiplus::Graphics& g);
     void UpdateHover(CPoint screen);
     CRect CloseButtonRect() const;   // screen px
     CRect EditButtonRect() const;    // picker only: switch to zone editing (left of the X)
@@ -94,6 +108,8 @@ private:
     bool removeArmed_ = false;         // dragged ruler is back at an edge: dropping removes it
     int hoverEyeMon_ = -1, hoverEyeZone_ = -1;
     std::vector<std::wstring> lost_;
+    int tabCount_ = 1, tabActive_ = 0;
+    int hoverTab_ = -1, hoverTrash_ = -1;
     bool hoverClose_ = false;
     bool hoverEdit_ = false;
     bool hoverSettings_ = false;
