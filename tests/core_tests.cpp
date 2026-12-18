@@ -61,9 +61,9 @@ int main() {
     MonitorLayout m = DefaultLayout({0, 0, 1000, 1000}, L"\\\\.\\DISPLAY1");
     CHECK(m.Rulers(true).size() == 1 && m.Rulers(false).size() == 1);
     CHECK(m.ZonesOnRuler(true, 0.5).size() == 6);   // 4 quarters + left/right halves
-    CHECK((byName(m, L"Top-left").hotkey == Hotkey{0x67, ModWin}));      // Win+Num7
-    CHECK((byName(m, L"Fullscreen").hotkey == Hotkey{0x65, ModWin}));    // Win+Num5
-    CHECK((byName(m, L"Bottom half").hotkey == Hotkey{0x62, ModWin}));   // Win+Num2
+    CHECK((byName(m, L"Top-left").hotkey == Hotkey{'Q', 0}));
+    CHECK((byName(m, L"Fullscreen").hotkey == Hotkey{'X', 0}));
+    CHECK((byName(m, L"Bottom half").hotkey == Hotkey{'S', 0}));
     const uint64_t tl = byName(m, L"Top-left").id;
 
     // Move the vertical ruler to 0.3: left zones shrink, right zones grow, top/bottom halves untouched.

@@ -58,8 +58,8 @@ struct Ruler {
 // Ids of the rulers around a zone -> zone id.
 uint64_t ZoneId(int left, int right, int top, int bottom);
 
-// Hotkey a zone gets when its layout doesn't set one: Win+Num1..9 by position
-// (Num7 top-left ... Num5 fullscreen ... Num3 bottom-right). Empty for zones in the middle of 2+ rulers.
+// Hotkey a zone gets when its layout doesn't set one, by position: Q W E / A X D / Z S C
+// (plain keys, they work while dragging or in the picker). Empty for zones in the middle of 2+ rulers.
 Hotkey DefaultHotkey(int col, int row);
 
 // One monitor in one layout.

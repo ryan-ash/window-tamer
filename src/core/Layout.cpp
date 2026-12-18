@@ -66,8 +66,9 @@ uint64_t ZoneId(int left, int right, int top, int bottom) {
 
 Hotkey DefaultHotkey(int col, int row) {
     if (col < 0 || row < 0 || col > 2 || row > 2) return {};
-    static const int base[3] = { 7, 4, 1 };   // numpad rows, top to bottom
-    return { 0x60 + base[row] + col, ModWin };   // VK_NUMPAD0 = 0x60
+    // Letters around S, laid out like the screen: Q W E / A X D / Z S C (X = fullscreen, S = bottom half).
+    static const char keys[3][4] = { "QWE", "AXD", "ZSC" };
+    return { keys[row][col], 0 };
 }
 
 void MonitorLayout::Rebuild() {
