@@ -241,7 +241,7 @@ LRESULT CTrayWnd::OnMenuOpacity(WPARAM what, LPARAM alpha) {
     if (overlay_.IsPreviewing()) overlay_.SetPreviewOpacity(BYTE(alpha));
     else if (!editing_ && !dragged_ && !overlay_.IsPicking()) {
         RebuildLayouts();
-        overlay_.ShowPreview(layouts_, engine_->Settings().iconRadiusPx, BYTE(alpha));
+        overlay_.ShowPreview(layouts_, engine_->Settings().iconRadiusPx, BYTE(alpha), what == 3);
         menu_.SetWindowPos(&CWnd::wndTopMost, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // keep the page above it
     }
     return 0;
@@ -252,6 +252,7 @@ LRESULT CTrayWnd::OnMenuColor(WPARAM which, LPARAM argb) {
     if (which == 0) { accent_ = c; theme::SetAccent(c); winutil::SaveColor(L"AccentColor", c); }
     else { frame_ = c; theme::SetFrame(c); winutil::SaveColor(L"FrameColor", c); }
     RefreshMenu();
+    overlay_.SetPreviewOpacity(BYTE(opacity_));   // repaint the preview in the new colour
     return 0;
 }
 

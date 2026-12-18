@@ -279,7 +279,7 @@ void CTrayMenuWnd::ShowSettings(CPoint anchor) {
 }
 
 void CTrayMenuWnd::OnHidden() {
-    if (page_ == Page::Opacity) { notify_->PostMessage(WM_TRAYMENU_OPACITY, 2); page_ = Page::Main; }
+    if (Previews(page_)) { notify_->PostMessage(WM_TRAYMENU_OPACITY, 2); page_ = Page::Main; }
 }
 
 // Opacity page: hovering a level previews it, leaving the levels shows the current setting again.
@@ -297,8 +297,9 @@ void CTrayMenuWnd::Close() {
 
 void CTrayMenuWnd::Open(Page p) {
     // The opacity page shows the overlay behind it as a live preview.
-    if (p == Page::Opacity && page_ != Page::Opacity) notify_->SendMessage(WM_TRAYMENU_OPACITY, 0, opacity_);
-    if (p != Page::Opacity && page_ == Page::Opacity) notify_->PostMessage(WM_TRAYMENU_OPACITY, 2);
+    // Opacity and colour pages show the overlay behind them (colours: with a sample zone + window).
+    if (Previews(p) && !Previews(page_)) notify_->SendMessage(WM_TRAYMENU_OPACITY, p == Page::Opacity ? 0 : 3, opacity_);
+    if (!Previews(p) && Previews(page_)) notify_->PostMessage(WM_TRAYMENU_OPACITY, 2);
     page_ = p;
     hot_ = -1;
     BuildPage();

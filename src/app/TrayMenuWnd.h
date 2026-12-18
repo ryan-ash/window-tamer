@@ -12,7 +12,7 @@
 #define WM_TRAYMENU_SHORTCUT (WM_APP + 21)   // wParam = shortcut index, lParam = MAKELPARAM(vk, mods); vk 0 = cleared
 #define WM_TRAYMENU_LISTEN   (WM_APP + 22)   // wParam = 1 while a shortcut is being recorded (release hotkeys), 0 after
 #define WM_TRAYMENU_COLOR    (WM_APP + 23)   // wParam = 0 accent / 1 frame, lParam = ARGB
-#define WM_TRAYMENU_OPACITY  (WM_APP + 24)   // wParam = 0 preview / 1 set / 2 stop preview, lParam = alpha
+#define WM_TRAYMENU_OPACITY  (WM_APP + 24)   // wParam = 0 preview / 1 set / 2 stop preview / 3 preview with a sample, lParam = alpha
 
 class CTrayMenuWnd : public CLayeredWnd {
 public:
@@ -60,6 +60,7 @@ private:
     };
 
     void Open(Page p);
+    static bool Previews(Page p) { return p == Page::Opacity || p == Page::Accent || p == Page::Frame; }
     void BuildPage();
     void Render();
     void DrawItem(Gdiplus::Graphics& g, const Item& it, bool hot);

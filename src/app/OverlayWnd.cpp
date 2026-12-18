@@ -136,15 +136,27 @@ void COverlayWnd::UpdateDrag(const wt::SnapResult& snap, const wt::Rect& window)
 }
 
 // Settings > Opacity: the drag overlay, click-through and without a window frame, at `alpha`.
-void COverlayWnd::ShowPreview(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, BYTE alpha) {
+void COverlayWnd::ShowPreview(const std::vector<wt::MonitorLayout>& layouts, int iconRadius, BYTE alpha, bool sample) {
     if (edit_ || pick_) return;
     previewing_ = true;
     target_.reset();
     SetOpacity(alpha);
     Begin(const_cast<std::vector<wt::MonitorLayout>*>(&layouts), iconRadius, false, false);
+    if (sample && !layouts.empty() && !layouts[0].zones.empty()) {
+        // Colour pages: a zone lit in the accent colour, a window in the frame colour.
+        const auto& m = layouts[0];
+        snap_.kind = wt::SnapKind::FillZone;
+        snap_.monitor = 0;
+        snap_.zone = 0;
+        snap_.target = m.ZoneRect(m.zones[0]);
+        wt::Rect w = snap_.target;
+        const int dx = w.Width() / 5, dy = w.Height() / 5;
+        target_ = wt::Rect{ w.left + dx, w.top + dy, w.right - dx / 2, w.bottom - dy / 2 };
+        Render();
+    }
 }
 
-void COverlayWnd::SetPreviewOpacity(BYTE alpha) {
+void COverlayWnd::SetPreviewOpacity(BYTE alpha) {   // also redraws (colours changed)
     if (!previewing_) return;
     SetOpacity(alpha);
     Render();
