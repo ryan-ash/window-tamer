@@ -33,6 +33,9 @@ SetupIconFile=..\res\WindowTamer.ico
 Source: "..\build\installer\stage\WindowTamer.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "redist\windowsdesktop-runtime-win-x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsRuntime
 
+[Tasks]
+Name: "startup"; Description: "Start WindowTamer with Windows"; Flags: unchecked
+
 [Icons]
 Name: "{userprograms}\WindowTamer"; Filename: "{app}\WindowTamer.exe"
 
@@ -46,6 +49,8 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/f /im WindowTamer.exe"; Flags: run
 [Registry]
 ; Only drop the autostart entry on uninstall; settings and %APPDATA% data stay.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "WindowTamer"; Flags: uninsdeletevalue dontcreatekey
+; Same value the app's own "Start with Windows" toggle writes (WinUtil.SetStartupEnabled).
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "WindowTamer"; ValueData: """{app}\WindowTamer.exe"""; Tasks: startup
 
 [Code]
 function OpenEventW(Access: Cardinal; Inherit: Boolean; Name: String): THandle; external 'OpenEventW@kernel32.dll stdcall';
@@ -96,4 +101,20 @@ function InitializeUninstall: Boolean;
 begin
   CloseRunningApp;
   Result := True;
+end;
+
+const RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
+// The checkbox starts from the current state: off on a fresh install (the app's default),
+// whatever the app's toggle last set on an update.
+procedure InitializeWizard;
+begin
+  if RegValueExists(HKCU, RunKey, 'WindowTamer') then WizardSelectTasks('startup')
+  else WizardSelectTasks('!startup');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and not WizardIsTaskSelected('startup') then
+    RegDeleteValue(HKCU, RunKey, 'WindowTamer');
 end;
