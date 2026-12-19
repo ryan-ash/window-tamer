@@ -35,7 +35,7 @@ public sealed class OverlayWindow : LayeredWindow
     // Layout tabs: ~32px triangles, alternating up/down, interlocked with a ~6px gap.
     const float TabW = 36, TabH = 32, TabStep = 31, TabDrop = TabH / 3;
     const int TabX = 20, TabY = 16;
-    const int FlashMs = 400;
+    const int FlashInMs = 180, FlashMs = 1300;   // normal -> accent quickly, then a slow fade back
 
     record struct RulerHit(int Monitor, bool Vertical, double Value) { public static RulerHit None => new(-1, false, 0); }
     record struct EdgeHit(int Monitor, bool Vertical) { public static EdgeHit None => new(-1, false); }
@@ -765,9 +765,10 @@ public sealed class OverlayWindow : LayeredWindow
         {   // the window we're placing: 6px at a quarter of the frame colour's alpha, just inside its edges
             var col = Theme.WithAlpha(Theme.TargetFrame, (byte)(Theme.TargetFrame.A / 4));
             if (pick_ && flashStart_ != 0)
-            {   // 0.4: starts as the accent colour at full opacity, then eases to the normal frame
-                double k = Math.Min(1, (GetTickCount64() - flashStart_) / (double)FlashMs);
-                k = 1 - (1 - k) * (1 - k);
+            {   // 0.4: normal frame -> accent at full opacity -> slow ease back to normal
+                double tms = GetTickCount64() - flashStart_, k;
+                if (tms < FlashInMs) { k = tms / FlashInMs; k = 1 - k * k; }
+                else { k = Math.Min(1, (tms - FlashInMs) / (FlashMs - FlashInMs)); k = k * k * (3 - 2 * k); }
                 var a = Theme.Accent;
                 col = Color.FromArgb((byte)(a.A + (col.A - a.A) * k), (byte)(a.R + (col.R - a.R) * k),
                                      (byte)(a.G + (col.G - a.G) * k), (byte)(a.B + (col.B - a.B) * k));
