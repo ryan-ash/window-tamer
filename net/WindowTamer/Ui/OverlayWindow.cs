@@ -35,7 +35,7 @@ public sealed class OverlayWindow : LayeredWindow
     // Layout tabs: ~32px triangles, alternating up/down, interlocked with a ~6px gap.
     const float TabW = 36, TabH = 32, TabStep = 31, TabDrop = TabH / 3;
     const int TabX = 20, TabY = 16;
-    const int FlashInMs = 500, FlashMs = 2000;   // normal -> accent in 0.5 s, back in 1.5 s, looped while picking
+    const int FlashInMs = 1000, FlashMs = 2000;   // normal -> accent in 1 s, back in 1 s, looped while picking
 
     record struct RulerHit(int Monitor, bool Vertical, double Value) { public static RulerHit None => new(-1, false, 0); }
     record struct EdgeHit(int Monitor, bool Vertical) { public static EdgeHit None => new(-1, false); }
