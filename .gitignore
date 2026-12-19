@@ -46,3 +46,4 @@ __pycache__/
 # OS
 Thumbs.db
 desktop.ini
+installer/redist/
