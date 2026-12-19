@@ -35,7 +35,7 @@ public sealed class OverlayWindow : LayeredWindow
     // Layout tabs: ~32px triangles, alternating up/down, interlocked with a ~6px gap.
     const float TabW = 36, TabH = 32, TabStep = 31, TabDrop = TabH / 3;
     const int TabX = 20, TabY = 16;
-    const int FlashInMs = 180, FlashMs = 1300;   // normal -> accent quickly, then a slow fade back
+    const int FlashInMs = 500, FlashMs = 2000;   // normal -> accent in 0.5 s, back in 1.5 s, looped while picking
 
     record struct RulerHit(int Monitor, bool Vertical, double Value) { public static RulerHit None => new(-1, false, 0); }
     record struct EdgeHit(int Monitor, bool Vertical) { public static EdgeHit None => new(-1, false); }
@@ -79,7 +79,7 @@ public sealed class OverlayWindow : LayeredWindow
         };
         flashTimer_.Tick += (_, _) =>
         {
-            if (!pick_ || GetTickCount64() - flashStart_ >= FlashMs) { flashTimer_.Stop(); flashStart_ = 0; }
+            if (flashStart_ == 0) { flashTimer_.Stop(); return; }
             Paint();
         };
     }
@@ -105,6 +105,7 @@ public sealed class OverlayWindow : LayeredWindow
 
     void Begin(List<MonitorLayout> layouts, int iconRadius, bool edit, bool pick)
     {
+        if (!pick) flashStart_ = 0;
         layouts_ = layouts;
         iconRadius_ = iconRadius;
         snap_ = Empty();
@@ -138,6 +139,9 @@ public sealed class OverlayWindow : LayeredWindow
         flashTimer_.Start();
         Begin(layouts, iconRadius, false, true);
     }
+
+    // the flash loops while the picker is up and keeps going through its fade-out; stop it once hidden
+    protected override void OnHidden() { base.OnHidden(); flashStart_ = 0; flashTimer_.Stop(); }
 
     public void HidePick()
     {
@@ -764,9 +768,9 @@ public sealed class OverlayWindow : LayeredWindow
         if (target_ is Rect t && !edit_)
         {   // the window we're placing: 6px at a quarter of the frame colour's alpha, just inside its edges
             var col = Theme.WithAlpha(Theme.TargetFrame, (byte)(Theme.TargetFrame.A / 4));
-            if (pick_ && flashStart_ != 0)
+            if (flashStart_ != 0)
             {   // 0.4: normal frame -> accent at full opacity -> slow ease back to normal
-                double tms = GetTickCount64() - flashStart_, k;
+                double tms = (GetTickCount64() - flashStart_) % FlashMs, k;
                 if (tms < FlashInMs) { k = tms / FlashInMs; k = 1 - k * k; }
                 else { k = Math.Min(1, (tms - FlashInMs) / (FlashMs - FlashInMs)); k = k * k * (3 - 2 * k); }
                 var a = Theme.Accent;

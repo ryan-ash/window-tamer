@@ -440,6 +440,10 @@ public sealed class TrayMenuWindow : LayeredWindow
 
     void Repaint() => Present(FrameRect);
 
+    // hovered icons move only halfway to the accent: the full accent sat too close to the button colour
+    static Color Mix(Color a, Color b) => Color.FromArgb((byte)((a.A + b.A) / 2), (byte)((a.R + b.R) / 2), (byte)((a.G + b.G) / 2), (byte)((a.B + b.B) / 2));
+    static Color HotGlyph => Mix(Theme.MenuGlyph, Theme.Accent);
+
     static void DrawGlow(DrawingContext g, Point c, double r)
     {
         var cc = new Point(c.X + 1, c.Y + 3);
@@ -560,7 +564,7 @@ public sealed class TrayMenuWindow : LayeredWindow
         }
 
         g.DrawGeometry(B(lit ? Theme.Accent : hot ? Theme.MenuButtonHot : Theme.MenuButton), P(lit || hot ? Theme.Accent : Theme.MenuBorder, 1.5), d);
-        var glyph = lit ? Theme.Background : hot ? Theme.Accent : Theme.MenuGlyph;
+        var glyph = lit ? Theme.Background : hot ? HotGlyph : Theme.MenuGlyph;
         var dim = Theme.WithAlpha(glyph, 110);
         double k = it.R / R0;
         switch (it.Kind)
@@ -585,7 +589,7 @@ public sealed class TrayMenuWindow : LayeredWindow
             case Kind.AutoAlign:
             {
                 bool on = it.Kind == Kind.Snap ? snapping_ : it.Kind == Kind.Startup ? startup_ : autoAlign_;
-                var col = on ? (hot ? Theme.Accent : glyph) : dim;
+                var col = on ? (hot ? HotGlyph : glyph) : dim;
                 if (it.Kind == Kind.Snap) DrawSnapGlyph(g, c, col);
                 else if (it.Kind == Kind.Startup) DrawPowerGlyph(g, c, col);
                 else DrawAutoAlignGlyph(g, c, col);
@@ -605,7 +609,7 @@ public sealed class TrayMenuWindow : LayeredWindow
                 var s = shortcuts_[it.Arg];
                 var top = new Point(c.X, c.Y - 4);
                 if (s.Picker) DrawPickerGlyph(g, top, glyph);
-                else DrawMiniMap(g, top, glyph, lit ? Theme.Background : hot ? Theme.Accent : Color.FromArgb(200, 150, 150, 160), s.Area, 0.75);
+                else DrawMiniMap(g, top, glyph, lit ? Theme.Background : hot ? Mix(Color.FromArgb(200, 150, 150, 160), Theme.Accent) : Color.FromArgb(200, 150, 150, 160), s.Area, 0.75);
                 string key = s.Hotkey.Vk == 0 && s.Hotkey.Mods == 0 ? "\u2013" : WinUtil.FormatHotkey(s.Hotkey);
                 if (key.Length > 7 && s.Hotkey.Vk != 0)
                 {

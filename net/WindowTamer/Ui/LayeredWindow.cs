@@ -111,12 +111,46 @@ public abstract class LayeredWindow : Window
         shown_ = true;
         ApplyAlpha();
         applied_ = FrameRect;
-        SetWindowPos(hwnd_, HWND_TOPMOST, FrameRect.Left, FrameRect.Top, FrameRect.Width, FrameRect.Height,
-                     SWP_NOACTIVATE | (onScreen_ ? 0 : SWP_SHOWWINDOW));
-        onScreen_ = true;
         fadeDir_ = +1;
-        fadeStart_ = GetTickCount64() - (ulong)(alpha_ * FadeMs);
+        if (onScreen_)
+        {
+            SetWindowPos(hwnd_, HWND_TOPMOST, FrameRect.Left, FrameRect.Top, FrameRect.Width, FrameRect.Height, SWP_NOACTIVATE);
+            StartFade();
+            return;
+        }
+        // Not on screen: let WPF commit a frame at opacity 0 first. Showing straight away flashed
+        // the last frame it drew (full opacity) before the fade started.
+        SetWindowPos(hwnd_, HWND_TOPMOST, FrameRect.Left, FrameRect.Top, FrameRect.Width, FrameRect.Height, SWP_NOACTIVATE);
+        surface_.InvalidateVisual();
+        int ticket = ++showTicket_;
+        AfterFrame(() =>
+        {
+            if (ticket != showTicket_ || fadeDir_ <= 0) return;
+            SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            onScreen_ = true;
+            StartFade();
+        });
+    }
+    int showTicket_;
+
+    void StartFade()
+    {
+        fadeStart_ = GetTickCount64() - (ulong)((fadeDir_ > 0 ? alpha_ : 1 - alpha_) * FadeMs);
         fade_.Start();
+    }
+
+    // Runs `a` once WPF has rendered (and handed to DWM) the next frame.
+    void AfterFrame(Action a)
+    {
+        int frames = 0;
+        EventHandler? h = null;
+        h = (_, _) =>
+        {
+            if (++frames < 2) return;   // the frame after the one with our change
+            System.Windows.Media.CompositionTarget.Rendering -= h;
+            Dispatcher.BeginInvoke(a, DispatcherPriority.Background);
+        };
+        System.Windows.Media.CompositionTarget.Rendering += h;
     }
 
     public void FadeOut()
@@ -136,11 +170,18 @@ public abstract class LayeredWindow : Window
         fade_.Stop();
         if (fadeDir_ < 0)
         {
-            ShowWindow(hwnd_, 0);
-            onScreen_ = false;
-            shown_ = false;
-            fadeDir_ = 0;
-            OnHidden();
+            // hide only after the opacity-0 frame reached the screen, so the next show starts from it
+            int ticket = ++showTicket_;
+            AfterFrame(() =>
+            {
+                if (ticket != showTicket_ || fadeDir_ > 0) return;
+                ShowWindow(hwnd_, 0);
+                onScreen_ = false;
+                shown_ = false;
+                fadeDir_ = 0;
+                OnHidden();
+            });
+            return;
         }
         fadeDir_ = 0;
     }
