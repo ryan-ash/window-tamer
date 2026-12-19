@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\res\WindowTamer.ico</ApplicationIcon>
+    <AssemblyName>WindowTamer</AssemblyName>
+    <RootNamespace>WindowTamer</RootNamespace>
+    <Version>0.4.0</Version>
+    <Product>WindowTamer</Product>
+    <Description>WindowTamer - window snapping zones</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- framework-dependent: needs the .NET 10 Desktop Runtime; one exe + its dll -->
+    <SelfContained>false</SelfContained>
+    <StartupObject>WindowTamer.Program</StartupObject>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\WindowTamer.Core\WindowTamer.Core.csproj" /></ItemGroup>
+</Project>
