@@ -30,8 +30,9 @@ public abstract class LayeredWindow : Window
     double opacity_ = 1;
     int fadeDir_;
     ulong fadeStart_;
-    bool shown_;
+    bool shown_, onScreen_;
     nint hwnd_;
+    Rect applied_;   // where the HWND actually is
 
     protected Rect FrameRect;   // where the window sits, screen px
     public nint Handle => hwnd_;
@@ -67,7 +68,13 @@ public abstract class LayeredWindow : Window
     }
 
     /// <summary>Create the HWND up front, hidden.</summary>
-    public void Create() { new WindowInteropHelper(this).EnsureHandle(); }
+    public void Create()
+    {
+        // Shown once through WPF (so it renders), then shown/hidden natively only: WPF's Show() would
+        // move the window to its own idea of Left/Top first, which made the fade-in jump.
+        Show();
+        ShowWindow(hwnd_, 0);
+    }
 
     protected virtual nint WndProc(nint hwnd, int msg, nint wp, nint lp, ref bool handled)
     {
@@ -87,9 +94,10 @@ public abstract class LayeredWindow : Window
     /// <summary>Move/size the window (screen px) and redraw.</summary>
     protected void Present(Rect screen)
     {
-        if (screen != FrameRect || !IsVisible)
+        FrameRect = screen;
+        if (screen != applied_)
         {
-            FrameRect = screen;
+            applied_ = screen;
             SetWindowPos(hwnd_, HWND_TOPMOST, screen.Left, screen.Top, screen.Width, screen.Height, SWP_NOACTIVATE);
         }
         surface_.InvalidateVisual();
@@ -102,8 +110,10 @@ public abstract class LayeredWindow : Window
         if (!shown_) alpha_ = 0;
         shown_ = true;
         ApplyAlpha();
-        if (!IsVisible) Show();
-        SetWindowPos(hwnd_, HWND_TOPMOST, FrameRect.Left, FrameRect.Top, FrameRect.Width, FrameRect.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        applied_ = FrameRect;
+        SetWindowPos(hwnd_, HWND_TOPMOST, FrameRect.Left, FrameRect.Top, FrameRect.Width, FrameRect.Height,
+                     SWP_NOACTIVATE | (onScreen_ ? 0 : SWP_SHOWWINDOW));
+        onScreen_ = true;
         fadeDir_ = +1;
         fadeStart_ = GetTickCount64() - (ulong)(alpha_ * FadeMs);
         fade_.Start();
@@ -126,7 +136,8 @@ public abstract class LayeredWindow : Window
         fade_.Stop();
         if (fadeDir_ < 0)
         {
-            Hide();
+            ShowWindow(hwnd_, 0);
+            onScreen_ = false;
             shown_ = false;
             fadeDir_ = 0;
             OnHidden();
