@@ -661,14 +661,16 @@ public sealed class OverlayWindow : LayeredWindow
         var guide = P(Theme.Guide, 1.0);
         var hot = P(Theme.Accent, 3.0);
         var rulerPen = P(Theme.Ruler, 2.0);
+        // truly fullscreen: the tint covers every monitor edge to edge, taskbar included
+        g.DrawRectangle(B(Theme.Dim), null, new WRect(0, 0, FrameRect.Width, FrameRect.Height));
 
         for (int mi = 0; mi < layouts_.Count; ++mi)
         {
             var m = layouts_[mi];
             var area = Local(m.WorkArea);
-            g.DrawRectangle(B(Theme.Dim), null, area);
-            foreach (int x in m.VerticalLines()) g.Line(guide, x - ox, area.Y, x - ox, area.Bottom);
-            foreach (int y in m.HorizontalLines()) g.Line(guide, area.X, y - oy, area.Right, y - oy);
+            // zone edges, but not the screen's own edges (they read as a 1px border)
+            foreach (int x in m.VerticalLines()) if (x != m.WorkArea.Left && x != m.WorkArea.Right) g.Line(guide, x - ox, area.Y, x - ox, area.Bottom);
+            foreach (int y in m.HorizontalLines()) if (y != m.WorkArea.Top && y != m.WorkArea.Bottom) g.Line(guide, area.X, y - oy, area.Right, y - oy);
 
             if (edit_)
             {
