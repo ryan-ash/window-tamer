@@ -105,11 +105,11 @@ end;
 
 const RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
-// The checkbox starts from the current state: off on a fresh install (the app's default),
-// whatever the app's toggle last set on an update.
+// The checkbox is on for a fresh install; on an update it keeps whatever the app's toggle last set.
 procedure InitializeWizard;
 begin
-  if RegValueExists(HKCU, RunKey, 'WindowTamer') then WizardSelectTasks('startup')
+  if not RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6B1D3F0A-58E2-4C7B-9A41-57A3D2C9E0B4}_is1')
+     or RegValueExists(HKCU, RunKey, 'WindowTamer') then WizardSelectTasks('startup')
   else WizardSelectTasks('!startup');
 end;
 
