@@ -34,7 +34,7 @@ Source: "..\build\installer\stage\WindowTamer.exe"; DestDir: "{app}"; Flags: ign
 Source: "redist\windowsdesktop-runtime-win-x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsRuntime
 
 [Tasks]
-Name: "startup"; Description: "Start WindowTamer with Windows"; Flags: unchecked
+Name: "startup"; Description: "Start WindowTamer with Windows"
 
 [Icons]
 Name: "{userprograms}\WindowTamer"; Filename: "{app}\WindowTamer.exe"
@@ -49,8 +49,6 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/f /im WindowTamer.exe"; Flags: run
 [Registry]
 ; Only drop the autostart entry on uninstall; settings and %APPDATA% data stay.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "WindowTamer"; Flags: uninsdeletevalue dontcreatekey
-; Same value the app's own "Start with Windows" toggle writes (WinUtil.SetStartupEnabled).
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "WindowTamer"; ValueData: """{app}\WindowTamer.exe"""; Tasks: startup
 
 [Code]
 function OpenEventW(Access: Cardinal; Inherit: Boolean; Name: String): THandle; external 'OpenEventW@kernel32.dll stdcall';
@@ -73,6 +71,33 @@ begin
   Result := RuntimeMissing;
 end;
 
+const RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+var WantStartup: Boolean;
+
+// Startup is on for a fresh install; an update keeps whatever the app's toggle last set.
+procedure DecideStartup;
+begin
+  WantStartup := not RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6B1D3F0A-58E2-4C7B-9A41-57A3D2C9E0B4}_is1')
+                 or RegValueExists(HKCU, RunKey, 'WindowTamer');
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpSelectTasks then
+    if WantStartup then WizardSelectTasks('startup') else WizardSelectTasks('!startup');
+end;
+
+// Same value the app's own "Start with Windows" toggle writes (WinUtil.SetStartupEnabled).
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then exit;
+  if not WizardSilent then WantStartup := WizardIsTaskSelected('startup');
+  if WantStartup then
+    RegWriteStringValue(HKCU, RunKey, 'WindowTamer', '"' + ExpandConstant('{app}\WindowTamer.exe') + '"')
+  else
+    RegDeleteValue(HKCU, RunKey, 'WindowTamer');
+end;
+
 // Close a running copy: ask it nicely via the quit event (0.5+), then force it (0.4 and older).
 procedure CloseRunningApp;
 var H: THandle; I, Code: Integer;
@@ -93,6 +118,7 @@ end;
 
 function InitializeSetup: Boolean;
 begin
+  DecideStartup;
   CloseRunningApp;
   Result := True;
 end;
@@ -103,18 +129,3 @@ begin
   Result := True;
 end;
 
-const RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
-
-// The checkbox is on for a fresh install; on an update it keeps whatever the app's toggle last set.
-procedure InitializeWizard;
-begin
-  if not RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6B1D3F0A-58E2-4C7B-9A41-57A3D2C9E0B4}_is1')
-     or RegValueExists(HKCU, RunKey, 'WindowTamer') then WizardSelectTasks('startup')
-  else WizardSelectTasks('!startup');
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if (CurStep = ssPostInstall) and not WizardIsTaskSelected('startup') then
-    RegDeleteValue(HKCU, RunKey, 'WindowTamer');
-end;
