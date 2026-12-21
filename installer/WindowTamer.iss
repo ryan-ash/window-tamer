@@ -31,7 +31,6 @@ SetupIconFile=..\res\WindowTamer.ico
 
 [Files]
 Source: "..\build\installer\stage\WindowTamer.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "redist\windowsdesktop-runtime-win-x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsRuntime
 
 [Tasks]
 Name: "startup"; Description: "Start WindowTamer with Windows"
@@ -40,7 +39,6 @@ Name: "startup"; Description: "Start WindowTamer with Windows"
 Name: "{userprograms}\WindowTamer"; Filename: "{app}\WindowTamer.exe"
 
 [Run]
-Filename: "{tmp}\windowsdesktop-runtime-win-x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Installing .NET 10 Desktop Runtime..."; Flags: waituntilterminated; Check: NeedsRuntime
 Filename: "{app}\WindowTamer.exe"; Flags: nowait runasoriginaluser
 
 [UninstallRun]
@@ -121,6 +119,26 @@ begin
   DecideStartup;
   CloseRunningApp;
   Result := True;
+end;
+
+// The .NET 10 Desktop Runtime is fetched from Microsoft only when it's missing.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Code: Integer; Exe: String;
+begin
+  Result := '';
+  if not NeedsRuntime then exit;
+  WizardForm.StatusLabel.Caption := 'Downloading .NET 10 Desktop Runtime...';
+  try
+    DownloadTemporaryFile('https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe', 'windowsdesktop-runtime-win-x64.exe', '', nil);
+  except
+    Result := 'Could not download the .NET 10 Desktop Runtime: ' + GetExceptionMessage + #13#10 + 'Check the connection, or install it from https://dotnet.microsoft.com/download/dotnet/10.0';
+    exit;
+  end;
+  WizardForm.StatusLabel.Caption := 'Installing .NET 10 Desktop Runtime...';
+  Exe := ExpandConstant('{tmp}\windowsdesktop-runtime-win-x64.exe');
+  if not Exec(Exe, '/install /quiet /norestart', '', SW_SHOW, ewWaitUntilTerminated, Code) or ((Code <> 0) and (Code <> 3010) and (Code <> 1638)) then
+    Result := '.NET 10 Desktop Runtime setup failed (code ' + IntToStr(Code) + ').';
+  if Code = 3010 then NeedsRestart := True;
 end;
 
 function InitializeUninstall: Boolean;
