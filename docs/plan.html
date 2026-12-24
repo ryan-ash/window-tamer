@@ -1,1 +1,577 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=plan-v5.html"><title>WindowTamer plan</title></head><body style="background:#0d0d0f;color:#ccc;font-family:monospace">Latest plan: <a href="plan-v4.html" style="color:#39ff14">plan-v4.html</a> · older: <a href="plan-v4.html" style="color:#aaa">v4</a> · <a href="plan-v3.html" style="color:#aaa">v3</a> · <a href="plan-v2.html" style="color:#aaa">v2</a> · <a href="plan-v1.html" style="color:#aaa">v1</a></body></html>
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>WindowTamer plan</title>
+<meta name="claude:search" content="Design plan for WindowTamer, a Windows tray app that snaps windows into zones. All five plan versions in one page, newest first, with version tabs and a contents strip on top. Dark grunge look with block diagrams and sticky notes. Roadmap, architecture, design doc.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Permanent+Marker&family=JetBrains+Mono&family=Share+Tech+Mono&family=Rubik+Glitch&display=swap" rel="stylesheet">
+<style>
+:root{--neon:#39ff14;--hot:#ff2e88;--amber:#ffb000}
+body{margin:0;background:#0d0d0f;color:#d8d8d8;font:16px/1.55 'Share Tech Mono',monospace;
+ background-image:radial-gradient(circle at var(--mx,50%) var(--my,30%),#39ff141c,transparent 320px),
+ repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 3px),
+ linear-gradient(#1a1a1d 1px,transparent 1px),linear-gradient(90deg,#1a1a1d 1px,transparent 1px);
+ background-size:auto,auto,32px 32px,32px 32px}
+.haz{position:fixed;top:0;bottom:0;width:18px;z-index:5;opacity:.85;background:repeating-linear-gradient(45deg,var(--amber) 0 14px,#111 14px 28px)}.haz.l{left:0}.haz.r{right:0}
+main{max-width:1060px;margin:0 auto;padding:110px 70px 100px}
+h1{font-family:'Rubik Glitch','Permanent Marker';font-size:68px;margin:0;color:#fff;text-shadow:3px 0 var(--hot),-3px 0 #00e5ff;transform:rotate(-1.5deg)}
+h2{font-family:'Permanent Marker';font-size:30px;margin:64px 0 12px;color:var(--neon);scroll-margin-top:80px}
+h2:before{content:"// ";color:#555}
+.sub{font-family:Caveat;font-size:26px;color:#aaa}
+.card{position:relative;background:#16161a;border:1px solid #333;border-left:4px solid var(--neon);border-radius:2px;box-shadow:8px 8px 0 #000;padding:18px;margin:18px 0;transition:transform .15s,box-shadow .2s}
+.card:hover{box-shadow:0 0 24px #39ff1433,8px 8px 0 #000}
+.note{position:absolute;font-family:Caveat;font-size:22px;line-height:1.15;padding:8px 12px;max-width:240px;z-index:3;cursor:help;transition:transform .2s}
+.note:hover{transform:rotate(0) scale(1.08)!important;z-index:10}
+.sticky{background:#fff27a;color:#222;box-shadow:3px 4px 10px #000a;transform:rotate(2.5deg)}
+.pink{background:#ff7fb6;color:#222;transform:rotate(-3deg);box-shadow:3px 4px 10px #000a}
+.graf{font-family:'Permanent Marker';color:var(--hot);font-size:26px;transform:rotate(-6deg);text-shadow:0 0 10px #ff2e88aa}
+.scrib{color:#7fb3ff;transform:rotate(-2deg)}
+svg text{font-family:'JetBrains Mono',monospace}.hand{font-family:Caveat!important}
+.arch g.box{cursor:pointer;transition:opacity .2s,filter .15s}.arch g.box:hover{filter:drop-shadow(0 0 8px #39ff14)}.arch .dim{opacity:.2}
+.arch g.hand{fill:#7fb3ff}.arch .wires{stroke:#aaa}.arch marker path{fill:#aaa}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #3a3a3a;padding:6px 10px;text-align:left}
+th{background:#222;color:var(--amber)}tr:hover td{background:#39ff140d}
+code{background:#000;color:var(--neon);padding:1px 5px;border:1px solid #333}
+b{color:#fff}li{margin:4px 0;transition:color .15s}li:hover{color:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.glow{outline:2px solid var(--hot);outline-offset:4px;filter:drop-shadow(0 0 10px #ff2e88)}
+#tip{position:fixed;pointer-events:none;z-index:30;background:#000;border:1px solid var(--neon);color:var(--neon);padding:6px 10px;font-size:13px;max-width:260px;display:none}
+#ptr{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:9}
+@media(max-width:800px){.grid2{grid-template-columns:1fr}.note{position:static;display:inline-block;margin:6px}main{padding:90px 40px}}
+td.ok{color:#39ff14}td.no{color:#ff2e88}.chip{display:inline-block;background:#39ff14;color:#000;font-weight:bold;padding:1px 9px;margin:2px 4px 2px 10px;clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,6px 100%,0 50%)}
+ul.stretch li::marker{content:"★ ";color:#ffb000}
+html{scroll-padding-top:110px}h2{scroll-margin-top:0}
+#bar{position:fixed;top:0;left:18px;right:18px;z-index:20;display:flex;align-items:stretch;background:#0d0d0ff2;border-bottom:1px solid var(--neon);box-shadow:0 0 18px #39ff1433;backdrop-filter:blur(6px);font-size:14px}
+#vers{display:flex;align-items:center;gap:4px;padding:0 10px;border-right:1px solid #333;flex:none}
+#vers:empty{display:none}
+#vers a{color:#aaa;text-decoration:none;padding:6px 9px;border:1px solid transparent}
+#vers a:hover{color:#fff}#vers a.on{color:#000;background:var(--hot);font-weight:bold}
+#vers a.ext{border-color:#444}
+#toc{position:relative;display:flex;flex:1;min-width:0;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+#toc::-webkit-scrollbar{display:none}
+#toc:before{content:"";flex:1 0 0}#toc:after{content:"";flex:1 0 0}
+#toc a{position:relative;flex:none;scroll-snap-align:center;padding:12px 16px 20px;color:#ccc;text-decoration:none;white-space:nowrap}
+#toc a:before{content:"";position:absolute;left:0;right:0;bottom:10px;height:2px;background:#3a3a3a}
+#toc a:after{content:"";position:absolute;left:50%;bottom:7px;width:8px;height:8px;margin-left:-4px;background:#0d0d0f;border:1px solid #777;box-sizing:border-box;transform:rotate(45deg)}
+#toc a:hover{color:#fff}#toc a.on{color:var(--hot)}
+#knob{position:absolute;left:0;bottom:4px;width:14px;height:14px;margin-left:-7px;background:var(--hot);box-shadow:0 0 12px var(--hot);transform:rotate(45deg);transition:left .3s;z-index:1;pointer-events:none}
+.nudge{all:unset;cursor:pointer;color:var(--neon);padding:0 12px;font-size:20px;flex:none}.nudge:hover{color:#fff}.nudge[hidden]{display:none}
+#bar a:focus-visible,.nudge:focus-visible{outline:2px solid #00e5ff;outline-offset:-3px}
+.plan[hidden]{display:none}
+@media(max-width:800px){#bar{flex-wrap:wrap}#vers{width:100%;border-right:0;border-bottom:1px solid #333;padding:4px 8px;box-sizing:border-box}html{scroll-padding-top:140px}h1{font-size:clamp(34px,11vw,68px)!important}main{padding:130px 34px 80px!important}.card{overflow-x:auto}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.hand text{font-family:Caveat,cursive!important}
+</style>
+</head><body><div class="haz l"></div><div class="haz r"></div>
+<header id="bar"><nav id="vers" aria-label="Plan versions"><a class="ext" href="plan-installer.html">setup</a></nav><button class="nudge" aria-label="Scroll contents left">‹</button><nav id="toc" aria-label="Contents"></nav><button class="nudge" aria-label="Scroll contents right">›</button></header>
+<div id="tip"></div><svg id="ptr"></svg><main>
+<!-- ===== v5 ===== -->
+<section class="plan" data-v="v5" data-title="0.4: WPF port, ruler snapping, border flash">
+<h1>WindowTamer</h1>
+<div class="sub">plan v5 · version 0.4 · WPF port, ruler snapping, border flash, two bugs</div>
+
+<h2 id="v5-why" data-nav="Why and how">1 · Why and how</h2>
+<div class="card" style="position:relative"><ul>
+<li><b>Goal:</b> the C++/MFC app moves to <b>.NET 10 WPF</b>, 1:1. Every feature in the README keeps working the same way.</li>
+<li><b>Ships as:</b> a framework-dependent exe of ~1 MB, which needs the .NET 10 Desktop Runtime. An installer will sort the runtime out later.</li>
+<li><b>Kept as raw Win32 (P/Invoke):</b> WinEvent hooks, the low-level mouse and keyboard hooks, RegisterHotKey, SetWindowPos, DWM frame bounds and cloaking, monitor enumeration, the tray icon.</li>
+<li><b>Same data files:</b> layout.txt, positions.txt, autoalign-exclude.txt and the HKCU settings are read as-is, so nobody loses a layout.</li>
+<li><b>MFC code stays</b> on main until the WPF build matches it, then it goes to a <code>legacy-mfc</code> tag.</li>
+</ul>
+<div class="note sticky" style="right:20px;top:-30px">no feature loss = README is the checklist</div></div>
+
+<h2 id="v5-arch" data-nav="New shape">2 · New shape</h2>
+<div class="card" style="position:relative">
+<svg class="arch" viewBox="0 0 1000 330" width="100%">
+<defs><marker id="v5-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+<g class="wires" fill="none" stroke-width="2" marker-end="url(#v5-ar)">
+<path d="M200 70H300"/><path d="M500 70H600"/><path d="M400 97V180"/><path d="M700 97V180"/><path d="M200 207H300"/></g>
+<g class="hand" font-family="Caveat" font-size="20"><text x="210" y="58">drag / key</text><text x="510" y="58">show zones</text><text x="410" y="150">snap maths</text></g>
+<g class="box" data-key="hk" data-links="app" data-tip="Interop/: WinEventHook, LL mouse+kb hooks, hotkeys, tray icon, all P/Invoke"><rect x="20" y="43" width="180" height="54" rx="6" fill="#b8f2c8"/><text x="110" y="76" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">Interop</text></g>
+<g class="box" data-key="app" data-links="hk ov core" data-tip="App: drag tracker, auto-align, picker, the state machine that was TrayWnd"><rect x="300" y="43" width="200" height="54" rx="6" fill="#ffe6a8"/><text x="400" y="76" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">App logic</text></g>
+<g class="box" data-key="ov" data-links="app core" data-tip="WPF windows: Overlay (transparent, click-through, per monitor), TrayMenu, Settings, edit mode"><rect x="600" y="43" width="200" height="54" rx="6" fill="#c8d8ff"/><text x="700" y="76" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">WPF UI</text></g>
+<g class="box" data-key="core" data-links="app ov tst" data-tip="WindowTamer.Core: Layout, rulers, SnapEngine, PositionCache. Plain C#, no UI"><rect x="300" y="180" width="500" height="54" rx="6" fill="#ffc8e0"/><text x="550" y="213" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">WindowTamer.Core</text></g>
+<g class="box" data-key="tst" data-links="core" data-tip="port of tests/core_tests.cpp, plus ruler snapping tests"><rect x="20" y="180" width="180" height="54" rx="6" fill="#e0e0e0"/><text x="110" y="213" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">Core.Tests</text></g>
+</svg>
+<div class="note graf" style="right:30px;bottom:-20px" data-point=".arch g.box[data-key=ov]">overlay = WPF window + WS_EX_TRANSPARENT</div></div>
+
+<h2 id="v5-map" data-nav="File map">3 · File map</h2>
+<div class="card"><table>
+<tr><th>MFC today</th><th>WPF</th></tr>
+<tr><td>src/core/Layout, SnapEngine, PositionCache</td><td>WindowTamer.Core/*.cs, same logic line by line</td></tr>
+<tr><td>TrayWnd.cpp (hooks, drag state, hotkeys)</td><td>App/Controller.cs + Interop/*.cs</td></tr>
+<tr><td>OverlayWnd + LayeredWnd</td><td>Ui/OverlayWindow (DrawingVisual render, edit mode)</td></tr>
+<tr><td>TrayMenuWnd</td><td>Ui/TrayMenuWindow + Ui/SettingsPanel</td></tr>
+<tr><td>AutoAlign.cpp</td><td>App/AutoAlign.cs</td></tr>
+<tr><td>WinUtil.cpp, Theme.h</td><td>Interop/WinUtil.cs, Ui/Theme.cs</td></tr>
+</table></div>
+
+<h2 id="v5-extra" data-nav="0.4 extras">4 · 0.4 extras</h2>
+<div class="card" style="position:relative"><ul>
+<li><b>Ruler snapping (edit mode):</b> a dragged ruler sticks to the screen middle, thirds, and the midpoint between its neighbouring rulers or screen edges, within <b>10 px</b>. A faint guide line shows the target.</li>
+<li><b>Border flash:</b> when the overlay opens from the tray or Ctrl+Win+X, the selected window's frame starts in the accent colour at full opacity and fades to the normal frame colour and alpha over ~400 ms.</li>
+</ul><div class="note scrib" style="right:20px;bottom:-40px">snap targets get computed in Core so they get tests</div></div>
+
+<h2 id="v5-bugs" data-nav="Bugs">5 · Bugs</h2>
+<div class="card"><ul>
+<li><b>Won't fill the zone</b> (hardware monitor apps): these clamp WM_GETMINMAXINFO or ignore one SetWindowPos. Plan: SetWindowPos, read the rect back, retry once with SWP_NOSENDCHANGING / after restore. If it still doesn't fit, centre it in the zone.</li>
+<li><b>Ctrl+Win+X grabs an invisible window</b> (the white ownerless rectangle): the picker's target must pass the same filter auto-align uses (visible, not cloaked, has a caption or real size, not a tool window). If the foreground window fails, the picker shows "fill not available" and does nothing.</li>
+</ul></div>
+
+<h2 id="v5-order" data-nav="Order of work">6 · Order of work</h2>
+<div class="card"><ol>
+<li>Core in C# + tests passing</li>
+<li>Interop + controller: drag, snap, hotkeys, tray</li>
+<li>Overlay, picker, layout tabs, edit mode</li>
+<li>Tray menu + settings</li>
+<li>Auto-align</li>
+<li>Bug fixes, ruler snapping, border flash</li>
+<li>Side-by-side test against the MFC build, then retire MFC</li>
+</ol></div>
+</section>
+
+<!-- ===== v4 ===== -->
+<section class="plan" data-v="v4" data-title="auto-align, rulers, layouts" hidden>
+<h1>WindowTamer</h1>
+<div class="sub">plan v4 · auto-align new windows · custom rulers · multiple layouts</div>
+
+<h2 id="v4-align" data-nav="Auto-align">1 · Auto-align new windows</h2>
+<div class="card" style="position:relative">
+<svg class="arch" viewBox="0 0 1000 400" width="100%">
+<defs><marker id="v4-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+<g class="wires" fill="none" stroke-width="2" marker-end="url(#v4-ar)">
+<path d="M190 57H260"/><path d="M450 57H520"/><path d="M640 84L560 160"/><path d="M700 84L800 160"/><path d="M560 214V280"/><path d="M800 214V280"/><path d="M190 307H330"/><path d="M330 330L170 330" stroke-dasharray="5 4"/>
+</g>
+<g class="hand" font-family="Caveat" font-size="20"><text x="200" y="45">new hwnd</text><text x="470" y="140">first of app, alone after 1.5 s</text><text x="770" y="140">has siblings</text><text x="200" y="355">on close: save</text></g>
+<g class="box" data-key="ev" data-links="flt" data-tip="WinEventHook: OBJECT_CREATE / SHOW / DESTROY, out-of-context"><rect x="20" y="30" width="170" height="54" rx="6" fill="#b8f2c8"/><text x="105" y="63" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">WinEvent</text></g>
+<g class="box" data-key="flt" data-links="ev key" data-tip="top-level, visible, has caption, not owned/tool/cloaked/elevated, not tiny"><rect x="260" y="30" width="190" height="54" rx="6" fill="#ffe6a8"/><text x="355" y="63" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">filter</text></g>
+<g class="box" data-key="key" data-links="flt first sib" data-tip="appKey = exe path; UWP and PWAs: AUMID"><rect x="520" y="30" width="240" height="54" rx="6" fill="#c9d8ff"/><text x="640" y="63" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">appKey</text></g>
+<g class="box" data-key="first" data-links="key cache" data-tip="wait ~1.5 s grace. if the app opened &gt;1 window in that time it is restoring its own session, so we touch nothing. if it is alone and has a cache entry, apply it"><rect x="450" y="160" width="220" height="54" rx="6" fill="#ffc6dc"/><text x="560" y="193" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">restore cached</text></g>
+<g class="box" data-key="sib" data-links="key zones" data-tip="closest zone where all 4 edges are within 30 px, pick the lowest total distance, none close enough means leave it"><rect x="690" y="160" width="230" height="54" rx="6" fill="#ffc6dc"/><text x="805" y="193" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">refill zone</text></g>
+<g class="box" data-key="cache" data-links="first" data-tip="%APPDATA%\WindowTamer\positions.txt: rect, monitor, dpi, zone id, maximized"><rect x="20" y="280" width="170" height="54" rx="6" fill="#d9c8ff"/><text x="105" y="313" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">cache file</text></g>
+<g class="box" data-key="zones" data-links="sib" data-tip="layout zones of the active layout on that monitor"><rect x="700" y="280" width="200" height="54" rx="6" fill="#b8f2c8"/><text x="800" y="313" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">zones</text></g>
+<g class="box" data-key="track" data-links="cache first" data-tip="last-known rect of each app's first window, refreshed on move/size end, min/max, focus loss"><rect x="330" y="280" width="230" height="54" rx="6" fill="#ffe6a8"/><text x="445" y="313" text-anchor="middle" font-family="JetBrains Mono" font-size="15" fill="#111">first-window tracker</text></g>
+</svg>
+<div class="note sticky" style="right:-18px;top:-24px" data-point=".arch [data-key=sib]">new window has the right size but sits a few px off, so snap it to a zone only if every edge is &lt;30 px away</div>
+<div class="note pink" style="left:-20px;bottom:-30px" data-point=".arch [data-key=first]">ff / chrome / vscode reposition themselves after show. reapply once, then back off</div>
+</div>
+<div class="card"><ul>
+<li>Setting: <b>[x] Auto-align new windows</b>, plus a per-app exclude list for installers, games and other weird stuff.</li>
+<li><b>Startup grace:</b> the first window of an app starts a ~1.5 s timer. Every window of that app opened during it is left alone, and the cache applies only if just one window showed up. After the grace, new windows go through the zone check.</li>
+<li>When the first window closes and siblings are still open, the "first" role moves to the oldest sibling. The cache gets written only when the last window of that app closes.</li>
+<li>We store the <b>normal</b> rect (rcNormalPosition) plus a maximized flag, so a maximized window doesn't come back as a giant normal one.</li>
+<li>If the cached monitor is gone, clamp onto the primary monitor. If the zone id still exists, re-resolve the zone instead of using the raw rect.</li>
+</ul></div>
+
+<h2 id="v4-cost" data-nav="What it costs">2 · What it costs</h2>
+<div class="card" style="position:relative">
+<table>
+<tr><th>thing</th><th>cost</th></tr>
+<tr><td>polling</td><td class="ok">none, it's all event-driven</td></tr>
+<tr><td>events handled</td><td>create, show, destroy, move-size-end, min/max, foreground. Each callback bails on a cheap hwnd check first</td></tr>
+<tr><td>EVENT_OBJECT_LOCATIONCHANGE</td><td class="ok">not used. it fires hundreds of times a sec for carets and cursors</td></tr>
+<tr><td>RAM</td><td>one rect for each app's first window, so tens of entries (KBs)</td></tr>
+<tr><td>CPU</td><td>~0 when idle, microseconds per event when busy</td></tr>
+<tr><td>disk</td><td>positions.txt, written only when something changed, at most once every ~2 s</td></tr>
+</table>
+<div class="note scrib" style="right:10px;bottom:-50px">all of this is an estimate, it hasn't been measured. i'll profile it once it's built</div>
+</div>
+
+<h2 id="v4-rulers" data-nav="Rulers">3 · Custom rulers</h2>
+<div class="card" style="position:relative">
+<svg class="arch" viewBox="0 0 1000 300" width="100%">
+<rect x="40" y="20" width="560" height="260" fill="none" stroke="#555" stroke-width="2"/>
+<line x1="220" y1="20" x2="220" y2="280" stroke="#00e5ff" stroke-width="3"/><line x1="420" y1="20" x2="420" y2="280" stroke="#00e5ff" stroke-width="3"/>
+<line x1="40" y1="150" x2="600" y2="150" stroke="#ffb000" stroke-width="3"/>
+<g class="hand" font-family="Caveat" font-size="20"><text x="200" y="14">V1</text><text x="400" y="14">V2</text><text x="606" y="155">H1</text>
+<text x="630" y="60">V spans: edge-V1, V1-V2, V2-edge, full</text><text x="630" y="95">H spans: top-H1, H1-bottom, full</text><text x="630" y="130">zones = V spans × H spans = 4×3 = 12</text>
+<text x="630" y="180">no 1-3 style ranges, only neighbours + full</text><text x="630" y="230">drag back to the edge = ruler gone, rebuild</text></g>
+</svg>
+<div class="note graf" style="left:120px;bottom:-24px">16 zones with 2+2 rulers, that's a lot of icons</div>
+</div>
+<div class="card"><ul>
+<li>In edit mode, drag a ruler out from any screen edge: left/right edges make vertical rulers, top/bottom make horizontal ones. Drop it within ~20 px of its edge and it's removed.</li>
+<li>Zone ids are a hash of the rulers that bound them, so hotkeys survive when you move a ruler. If a ruler is deleted, hotkeys on dead zones get dropped and you get a toast.</li>
+<li>The zone maths lives in Core, pure and covered by unit tests.</li>
+</ul></div>
+
+<h2 id="v4-layouts" data-nav="Layout tabs">4 · Layout tabs</h2>
+<div class="card" style="position:relative">
+<svg class="arch" viewBox="0 0 1000 130" width="100%">
+<g font-family="JetBrains Mono" font-size="14" text-anchor="middle"><polygon points="20,44 54,44 37,10" fill="#2a2a2e" fill-opacity="0.5"/><text x="37" y="37" fill="#ccc" font-size="12">1</text><polygon points="44,21 78,21 61,55" fill="#2a2a2e" fill-opacity="0.9" stroke="#39ff14" stroke-width="2" style="filter:drop-shadow(0 0 6px #39ff14)"/><text x="61" y="37" fill="#39ff14" font-size="12">2</text><text x="61" y="17" fill="#ff2e88" font-size="9">🗑</text><polygon points="68,44 102,44 85,10" fill="#2a2a2e" fill-opacity="0.5"/><text x="85" y="37" fill="#ccc" font-size="12">3</text><text x="85" y="56" fill="#ff2e88" font-size="9">🗑</text><polygon points="92,21 126,21 109,55" fill="#2a2a2e" fill-opacity="0.5"/><text x="109" y="37" fill="#ccc" font-size="12">4</text><text x="109" y="17" fill="#ff2e88" font-size="9">🗑</text><polygon points="116,44 150,44 133,10" fill="#2a2a2e" fill-opacity="0.5" stroke="#888" stroke-dasharray="3 3"/><text x="133" y="37" fill="#ccc" font-size="12">+</text></g>
+<g class="hand" font-family="Caveat" font-size="20"><text x="175" y="30">~32px triangles, alternating up/down, interlocked with a ~6px gap, down tabs dropped ~11px so every centroid (and number) sits on one line, top-left. all dark grey #2a2a2e, 50% / 90% active, light grey text, neon accent on active. "+" edit mode only</text>
+<text x="175" y="70">switch: click, 1..9, or hover a tab while dragging (~250 ms dwell)</text><text x="175" y="105">new: "+", "=", num+ → 2×2 centred split. delete → later tabs renumber</text></g>
+</svg>
+<div class="note sticky" style="right:-16px;top:-30px">bare 1..9 mid-drag needs a low-level kb hook, only on between drag start and end</div>
+</div>
+<div class="card"><ul>
+<li>Hotkeys are per layout. Anything a layout doesn't set falls back to the defaults (Win+Num1..9 by position).</li>
+<li>Max 9 layouts get number keys. Past 9 the tabs still work by click, they just have no key.</li>
+<li>Renumbering on delete can break muscle memory. That's acceptable, just know it happens.</li>
+<li>The layout file format gets a version bump. The current per-monitor grid migrates into layout 1 as equivalent rulers.</li>
+</ul></div>
+
+<h2 id="v4-open" data-nav="Open questions">5 · Open questions for Ash</h2>
+<div class="card"><ul>
+<li><b>Decided:</b> tabs are global, so switching to layout 2 switches every monitor. Each layout keeps its own rulers <b>per monitor</b>, and every monitor starts a new layout with the default 2×2 centred split.</li>
+<li><b>2D zones:</b> a zone = one horizontal span × one vertical span. Per axis the spans are the neighbour gaps + full. 1 V + 1 H ruler gives 9 zones, 2 + 2 gives 16.</li>
+<li><b>Hide zone toggle (edit mode):</b> a 👁 button sits next to each zone's centre icon. Clicking it toggles the zone. A hidden zone gets a crossed eye and a dimmed, hatched background (#2a2a2e at 0.3 with diagonal stripes), and a visible one keeps the normal fill. Hidden zones don't show up while dragging. Their hotkeys still work, unless you unbind them. The hidden state is stored per layout, per monitor, keyed by zone id.</li>
+</ul></div>
+
+<h2 id="v4-order" data-nav="Order of work">6 · Order of work</h2>
+<div class="card"><ol>
+<li>Track first windows, save to cache on close, restore the first window</li>
+<li>Refill a sibling's zone</li>
+<li>Ruler maths + zone generation in Core, with tests</li>
+<li>Ruler editing UI</li>
+<li>Layout tabs, switching, kb hook during drag</li>
+<li>Per-layout hotkeys + migrating the layout file</li>
+</ol></div>
+</section>
+
+<!-- ===== v3 ===== -->
+<section class="plan" data-v="v3" data-title="status, stretch goals, distribution" hidden>
+<h1>WindowTamer</h1>
+<div class="sub">plan v3 · status at v0.2 · what's next · distribution</div>
+
+<h2 id="v3-done" data-nav="Done">1 · Done from the first plans</h2>
+<div class="card">
+<table>
+<tr><th>from</th><th>item</th><th>status</th></tr>
+<tr><td>v1</td><td>Static MFC solution, single exe under 5 MB</td><td class="ok">✓ 2.7 MB, no DLLs</td></tr>
+<tr><td>v1</td><td>Tray app + out-of-context move/size hook</td><td class="ok">✓</td></tr>
+<tr><td>v1</td><td>Overlay between drag start and end</td><td class="ok">✓ 0.1 s fades</td></tr>
+<tr><td>v1</td><td>SnapEngine: fill zone on the centre icon, edge snap near lines</td><td class="ok">✓ covered by core tests</td></tr>
+<tr><td>v1</td><td>Resize: only the dragged edge snaps</td><td class="ok">✓</td></tr>
+<tr><td>v1</td><td>Layouts saved per monitor, hotkeys</td><td class="ok">✓ text file instead of JSON (%APPDATA%\WindowTamer\layout.txt)</td></tr>
+<tr><td>v1</td><td>Edit mode</td><td class="ok">✓ drag lines, size labels, bind keys</td></tr>
+<tr><td>v1</td><td>Settings, autostart, icon</td><td class="ok">✓ settings became diamond pages (v2)</td></tr>
+<tr><td>v1</td><td>PerMonitorV2, invisible-border fix</td><td class="ok">✓</td></tr>
+<tr><td>v1</td><td>"Run elevated" option for admin windows</td><td class="no">✗ not yet</td></tr>
+<tr><td>v1</td><td>Living with Windows' own Snap</td><td class="no">✗ not yet: we just coexist</td></tr>
+<tr><td><a href="#v2">v2</a></td><td>Diamond pages with soft black glow</td><td class="ok">✓</td></tr>
+<tr><td>v2</td><td>Settings page, no rectangles</td><td class="ok">✓</td></tr>
+<tr><td>v2</td><td>Customize every shortcut (own page)</td><td class="ok">✓ Win+… combos captured too</td></tr>
+<tr><td>v2</td><td>Colour pickers: accent + window frame</td><td class="ok">✓</td></tr>
+<tr><td>v2</td><td>Tray menu centred on mouse x</td><td class="ok">✓</td></tr>
+<tr><td>v2</td><td>Window frame inside the window</td><td class="ok">✓</td></tr>
+<tr><td>v2</td><td>Key bar shows only keys</td><td class="ok">✓</td></tr>
+</table>
+<div class="note sticky" style="right:-20px;top:-26px">v1 stuck to its order of work. Only the two "things that bite" extras are still open.</div>
+</div>
+
+<h2 id="v3-stretch" data-nav="Stretch goals">2 · Stretch goals that showed up on the way</h2>
+<div class="card">
+<ul class="stretch">
+<li><b>Zone picker</b> (Ctrl+Win+X): place the focused window without dragging it. Esc, X or the shortcut again cancels.</li>
+<li><b>Zone keys mid-drag</b>: press a zone key (Q = top-left) while dragging and the window fills that zone on release.</li>
+<li><b>Fullscreen zone</b> (X): really maximizes, restores to where the window was, and toggles off if it's already maximized.</li>
+<li><b>Frame around the window being placed</b>, following it during drags.</li>
+<li><b>Size labels</b> on every zone touching the line being dragged.</li>
+<li><b>Rhombus icon</b>: glossy, accent-coloured wrap.</li>
+<li><b>GitHub</b>: private repo, clean history, <code>v0.1</code> and <code>v0.2</code> releases with the exe.</li>
+<li><b>Edit mode, simpler</b>: changes save as they're made, Esc or the corner X closes it, and a one-line hint shows the hovered zone's icon.</li>
+<li><b>Picker corner buttons</b>: settings (gear) and edit (pencil) next to the X.</li>
+<li><b>Overlay opacity</b> setting, 30–100%, with a live preview behind the settings page.</li>
+<li><b>Letter keys</b> by default: Q W E / A S D / Z X C (S bottom, X fullscreen). Older layouts are migrated once.</li>
+<li><b>Pastel default colours</b>: mint accent, muted cyan frame.</li>
+</ul>
+<div class="note pink" style="left:-24px;bottom:-18px">none of these were in v1!</div>
+</div>
+
+<h2 id="v3-designs" data-nav="Designs as built">3 · Designs as built</h2>
+<div class="card">
+<svg viewBox="0 0 1000 440" width="100%">
+<defs><filter id="v3-gl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+<g id="v3-dia"><path d="M0 -22L22 0 0 22 -22 0z"/></g></defs>
+<!-- main -->
+<g transform="translate(120,150)">
+ <text x="0" y="-95" text-anchor="middle" class="hand" fill="#7fb3ff" font-size="22">tray click</text>
+ <text x="0" y="-55" text-anchor="middle" fill="#ddd" font-size="11">Zone picker  Ctrl+Win+X</text>
+ <g fill="#000" opacity=".9" filter="url(#v3-gl)"><use href="#v3-dia" x="-39" y="-13"/><use href="#v3-dia" x="-13" y="13"/><use href="#v3-dia" x="13" y="-13"/><use href="#v3-dia" x="39" y="13"/></g>
+ <g fill="#1e1e24" stroke="#888" stroke-width="1.5"><use href="#v3-dia" x="-39" y="-13" stroke="#39ff14"/><use href="#v3-dia" x="-13" y="13"/><use href="#v3-dia" x="13" y="-13"/><use href="#v3-dia" x="39" y="13"/></g>
+ <g fill="#ddd" font-size="12" text-anchor="middle"><text x="-39" y="-9" fill="#39ff14">▦</text><text x="-13" y="17">⚙</text><text x="13" y="-9">✎</text><text x="39" y="17">✕</text></g>
+ <line x1="0" y1="45" x2="0" y2="80" stroke="#ff2e88" stroke-dasharray="3 3"/><text x="0" y="96" text-anchor="middle" fill="#ff2e88" font-size="11">mouse x</text>
+</g>
+<!-- settings -->
+<g transform="translate(360,170)">
+ <text x="0" y="-125" text-anchor="middle" class="hand" fill="#7fb3ff" font-size="22">settings</text>
+ <path d="M0 -100L100 0 0 100 -100 0z" fill="#101013" stroke="#555" stroke-width="1.5"/>
+ <g fill="#1e1e24" stroke="#888" stroke-width="1.5">
+  <use href="#v3-dia" x="0" y="-56"/><use href="#v3-dia" x="-28" y="-28"/><use href="#v3-dia" x="28" y="-28"/>
+  <use href="#v3-dia" x="-56" y="0" fill="#39ff14"/><use href="#v3-dia" x="0" y="0"/><use href="#v3-dia" x="56" y="0" fill="#00aabe"/>
+  <use href="#v3-dia" x="-28" y="28" fill="#18181c" stroke="none"/><use href="#v3-dia" x="28" y="28" fill="#18181c" stroke="none"/><use href="#v3-dia" x="0" y="56"/></g>
+ <g fill="#ddd" font-size="11" text-anchor="middle"><text x="0" y="-52">◧</text><text x="-28" y="-24">⏻</text><text x="28" y="-24">⌨</text><text x="0" y="4">‹</text><text x="0" y="60">▦</text></g>
+</g>
+<!-- shortcuts -->
+<g transform="translate(620,190)">
+ <text x="0" y="-150" text-anchor="middle" class="hand" fill="#7fb3ff" font-size="22">shortcuts</text>
+ <path d="M0 -125L125 0 0 125 -125 0z" fill="#101013" stroke="#555" stroke-width="1.5"/>
+ <g fill="#1e1e24" stroke="#888" stroke-width="1.5">
+  <use href="#v3-dia" x="0" y="-84"/><use href="#v3-dia" x="-28" y="-56" fill="#39ff14" stroke="#39ff14"/><use href="#v3-dia" x="28" y="-56"/>
+  <use href="#v3-dia" x="-56" y="-28"/><use href="#v3-dia" x="0" y="-28"/><use href="#v3-dia" x="56" y="-28"/>
+  <use href="#v3-dia" x="-84" y="0"/><use href="#v3-dia" x="-28" y="0"/><use href="#v3-dia" x="28" y="0"/><use href="#v3-dia" x="84" y="0"/>
+  <use href="#v3-dia" x="0" y="84"/></g>
+ <g fill="#bbb" font-size="7" text-anchor="middle"><text x="0" y="-80">C+W+X</text><text x="-28" y="-52" fill="#000">Q</text><text x="28" y="-52">E</text><text x="-56" y="-24">A</text><text x="0" y="-24">X</text><text x="56" y="-24">D</text><text x="-84" y="4">Z</text><text x="-28" y="4">W</text><text x="28" y="4">S</text><text x="84" y="4">C</text><text x="0" y="88" font-size="12">‹</text></g>
+ <text x="0" y="145" text-anchor="middle" fill="#ddd" font-size="11">Press keys • Del clears • Esc cancels</text>
+</g>
+<!-- palette -->
+<g transform="translate(880,190)">
+ <text x="0" y="-150" text-anchor="middle" class="hand" fill="#7fb3ff" font-size="22">colours</text>
+ <path d="M0 -120L120 0 0 120 -120 0z" fill="#101013" stroke="#555" stroke-width="1.5"/>
+ <g id="v3-pal"></g>
+</g>
+</svg>
+<script>
+(()=>{const g=document.getElementById('v3-pal');const H=[110,160,188,215,275,320,35],L=[80,68,56,46,36,26];
+for(let u=0;u<7;u++)for(let v=0;v<7;v++){const x=(u-v)*15,y=(u+v-6)*15;let c=v<6?`hsl(${H[u]},100%,${L[v]}%)`:`hsl(0,0%,${[96,78,59,43,27,30,30][u]}%)`;if(v==6&&u>=5)c='#26262c';
+g.insertAdjacentHTML('beforeend',`<path d="M${x} ${y-12}L${x+12} ${y} ${x} ${y+12} ${x-12} ${y}z" fill="${c}"/>`)}})();
+</script>
+<div class="grid2" style="margin-top:18px">
+<div><b>Picker corner</b> (top-right): gear opens settings, pencil switches to edit mode, X cancels. No key hints at the bottom; edit mode shows one line with the hovered zone's icon.</div>
+<div><b>Window being placed</b>: a 3 px frame in the frame colour, drawn <i>inside</i> the window's visible edges so it never covers the neighbours.</div>
+</div>
+<div class="note scrib" style="right:10px;bottom:-56px">empty slots are drawn faint, so the lattice reads as one big diamond</div>
+</div>
+
+<h2 id="v3-dist" data-nav="Installer &amp; distribution">4 · Installer &amp; distribution (next)</h2>
+<div class="card">
+<svg viewBox="0 0 1000 170" width="100%">
+<g font-size="14" text-anchor="middle">
+ <rect x="10" y="50" width="160" height="60" fill="#111" stroke="#39ff14"/><text x="90" y="77" fill="#39ff14">git tag v0.x</text><text x="90" y="96" fill="#888" font-size="11">push</text>
+ <rect x="220" y="50" width="180" height="60" fill="#111" stroke="#7fb3ff"/><text x="310" y="77" fill="#7fb3ff">GitHub Actions</text><text x="310" y="96" fill="#888" font-size="11">msbuild Release + core tests</text>
+ <rect x="450" y="50" width="150" height="60" fill="#111" stroke="#ffb000"/><text x="525" y="77" fill="#ffb000">sign</text><text x="525" y="96" fill="#888" font-size="11">Trusted Signing (opt.)</text>
+ <rect x="650" y="10" width="160" height="40" fill="#111" stroke="#ff2e88"/><text x="730" y="35" fill="#ff2e88">WindowTamer.exe</text>
+ <rect x="650" y="65" width="160" height="40" fill="#111" stroke="#ff2e88"/><text x="730" y="90" fill="#ff2e88">Setup.exe (Inno)</text>
+ <rect x="650" y="120" width="160" height="40" fill="#111" stroke="#ff2e88"/><text x="730" y="145" fill="#ff2e88">winget manifest</text>
+ <rect x="850" y="50" width="140" height="60" fill="#111" stroke="#39ff14"/><text x="920" y="77" fill="#39ff14">GitHub Release</text><text x="920" y="96" fill="#888" font-size="11">assets + notes</text>
+</g>
+<g stroke="#666" stroke-width="2" fill="none"><path d="M170 80H220M400 80H450M600 80H630V30H650M630 80V85H650M630 80V140H650M810 30H830V80H850M810 85H850M810 140H830V80"/></g>
+</svg>
+<ol>
+<li><b>Portable exe</b> stays the main download. It already needs nothing installed.</li>
+<li><b>Setup.exe with Inno Setup</b>: per-user install to <code>%LOCALAPPDATA%\Programs\WindowTamer</code>, no admin prompt. It adds a Start-menu shortcut, an optional "start with Windows" checkbox (the same HKCU Run key the app uses), and an uninstaller that closes the running copy. Settings and layout are kept unless "remove settings" is ticked.</li>
+<li><b>GitHub Actions</b>: pushing a <code>v*</code> tag builds the Release exe, runs the core tests, builds Setup.exe and attaches both to a draft release. One catch: the hosted runner has VS 2022, not 2026, so the CI build overrides the toolset to v143 (or we pin our own runner).</li>
+<li><b>Code signing</b>: unsigned exes get a SmartScreen "unknown publisher" warning. Options: Azure Trusted Signing (about $10/month) or SignPath (free for open source, so it needs a public repo). Worth doing once the app is shared more widely.</li>
+<li><b>winget</b>: once the repo or release is public, submit a manifest to winget-pkgs that points at Setup.exe, so <code>winget install WindowTamer</code> works.</li>
+<li><b>Updates</b>: start simple. The app checks the latest GitHub release once a day and shows a tray balloon that links to it. It doesn't download anything itself.</li>
+</ol>
+<div class="note sticky" style="right:-16px;top:-22px">winget and SignPath both need a public repo. The repo is private for now.</div>
+</div>
+
+<h2 id="v3-later" data-nav="Still open">5 · Still open</h2>
+<div class="card">
+<ul>
+<li>Edit mode round 2: add, split and delete zones, and different layouts per monitor.</li>
+<li>"Run elevated" option, so admin windows (Task Manager…) can be placed too.</li>
+<li>Optionally switch off Windows' own Snap while WindowTamer is running.</li>
+</ul>
+</div>
+</section>
+
+<!-- ===== v2 ===== -->
+<section class="plan" data-v="v2" data-title="diamond UI, settings, colours" hidden>
+<h1>WindowTamer v2</h1>
+<div class="sub">everything behind the tray icon becomes diamonds · proper settings · cleaner overlay</div>
+
+<h2 id="v2-ui" data-nav="Diamond UI">1 · Diamond UI everywhere</h2>
+<div class="card">
+<svg viewBox="0 0 1000 380" width="100%">
+<defs><filter id="v2-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter></defs>
+<g transform="translate(170,190)">
+ <text x="0" y="-150" text-anchor="middle" fill="#7fb3ff" class="hand" font-size="24">main (tray click)</text>
+ <g fill="#000" opacity=".8" filter="url(#v2-glow)"><path d="M-84 -26l26-26 26 26-26 26z"/><path d="M-56 2l26-26 26 26-26 26z"/><path d="M-28 -26l26-26 26 26-26 26z"/><path d="M0 2l26-26 26 26-26 26z"/></g>
+ <g stroke="#bbb" stroke-width="2" fill="#1e1e24"><path d="M-84 -26l26-26 26 26-26 26z" stroke="#39ff14"/><path d="M-56 2l26-26 26 26-26 26z"/><path d="M-28 -26l26-26 26 26-26 26z"/><path d="M0 2l26-26 26 26-26 26z"/></g>
+ <g fill="#ddd" font-size="11" text-anchor="middle"><text x="-58" y="-22">▦</text><text x="-30" y="6">⚙</text><text x="-2" y="-22">✎</text><text x="26" y="6">✕</text></g>
+ <line x1="-16" y1="90" x2="-16" y2="130" stroke="#ff2e88" stroke-dasharray="4 4"/><text x="-16" y="150" text-anchor="middle" fill="#ff2e88" font-size="13">mouse x = centre</text>
+</g>
+<g transform="translate(560,190)">
+ <text x="0" y="-160" text-anchor="middle" fill="#7fb3ff" class="hand" font-size="24">settings = diamond of diamonds</text>
+ <path d="M0 -140L140 0 0 140 -140 0z" fill="none" stroke="#39ff14" stroke-opacity=".5" stroke-width="2"/>
+ <g fill="#000" opacity=".8" filter="url(#v2-glow)"><path d="M0 -100l30 30-30 30-30-30z"/><path d="M-34 -36l30 30-30 30-30-30z"/><path d="M34 -36l30 30-30 30-30-30z"/><path d="M-68 -2l30 30-30 30-30-30z"/><path d="M68 -2l30 30-30 30-30-30z"/><path d="M0 32l30 30-30 30-30-30z"/></g>
+ <g stroke="#bbb" stroke-width="2" fill="#1e1e24"><path d="M0 -100l30 30-30 30-30-30z"/><path d="M-34 -36l30 30-30 30-30-30z"/><path d="M34 -36l30 30-30 30-30-30z"/><path d="M-68 -2l30 30-30 30-30-30z" fill="#39ff14"/><path d="M68 -2l30 30-30 30-30-30z" fill="#00aabe"/><path d="M0 32l30 30-30 30-30-30z"/></g>
+ <g fill="#ddd" font-size="12" text-anchor="middle"><text x="0" y="-66">⏻</text><text x="-34" y="-2">⟳</text><text x="34" y="-2">⌨</text><text x="0" y="66">↩</text></g>
+</g>
+<g class="hand" font-size="19" fill="#aaa"><text x="690" y="70">snapping on/off</text><text x="380" y="150">start with Windows</text><text x="700" y="150">shortcuts →</text><text x="340" y="230">accent colour</text><text x="740" y="240">frame colour</text><text x="600" y="345">back</text></g>
+</svg>
+<div class="note sticky" style="right:-20px;top:-26px">No rectangles: every page is a big diamond with smaller diamond buttons inside it.</div>
+<div class="note pink" style="left:-24px;bottom:-18px">Each diamond gets a soft black glow behind it.</div>
+</div>
+
+<h2 id="v2-pages" data-nav="Pages">2 · Pages</h2>
+<div class="card">
+<table>
+<tr><th>page</th><th>inside</th></tr>
+<tr><td>Main</td><td>zone picker · settings · edit zones · exit (zig-zag, centred on the mouse)</td></tr>
+<tr><td>Settings</td><td>snapping on/off · start with Windows · shortcuts → · accent colour → · frame colour → · back</td></tr>
+<tr><td>Shortcuts</td><td>one diamond per zone (mini-map + key) and one for the picker. Click → it listens, press a combo. Del clears, Esc cancels. Applies to that zone on every monitor.</td></tr>
+<tr><td>Colour</td><td>a diamond palette (hue across, brightness down) + a row of preset diamonds + reset. Live preview.</td></tr>
+</table>
+<div class="note scrib" style="right:10px;bottom:-24px">captions = glowing text, no boxes</div>
+</div>
+
+<h2 id="v2-overlay" data-nav="Overlay fixes">3 · Overlay fixes</h2>
+<div class="card">
+<ul>
+<li><b>Window frame inside the window:</b> the cyan frame sits just inside the window's edges, in the picker and during drags.</li>
+<li><b>Status bar:</b> only the real keys, e.g. <code>Esc</code> cancel · <code>Enter</code> pick · <code>Ctrl+Win+X</code> close. No sentences.</li>
+<li><b>Colours</b> come from settings (accent = hover/selection, frame = cyan by default), saved in the registry.</li>
+</ul>
+</div>
+
+<h2 id="v2-order" data-nav="Order of work">4 · Order of work</h2>
+<div class="card">
+<ol>
+<li>Diamond page engine: lattice layout, nested container diamond, glow, hover captions, fades between pages. Replaces the old menu + key-capture popup.</li>
+<li>Main page, centred on the mouse.</li>
+<li>Settings + shortcuts + colour pages.</li>
+<li>Overlay: inner frame, hotkey-only status bar, colours from settings.</li>
+<li>Test on the desktop, leave it running, push to GitHub.</li>
+</ol>
+</div>
+</section>
+
+<!-- ===== v1 ===== -->
+<section class="plan" data-v="v1" data-title="first plan: stack, architecture, screens" hidden>
+<h1>WindowTamer</h1>
+<div class="sub">plan v1 · C++ / MFC · one tiny exe</div>
+
+<h2 id="v1-stack" data-nav="Stack">1 · Stack</h2>
+<div class="card">
+<table>
+<tr><th></th><th>MFC (static) ← pick</th><th>Qt (static)</th></tr>
+<tr><td>exe size</td><td>~2–4 MB, one file</td><td>~8–15 MB min, one file</td></tr>
+<tr><td>to get a single exe</td><td>VS: "Use MFC in a Static Library" + <code>/MT</code>. Done.</td><td>build Qt itself statically (hours); LGPL makes static linking awkward without a commercial licence</td></tr>
+<tr><td>Win32 hooks</td><td>native, zero glue</td><td>drop to Win32 anyway</td></tr>
+<tr><td>markup</td><td>.rc dialog editor</td><td>.ui files / QML</td></tr>
+<tr><td>cross-platform</td><td>no</td><td>UI yes, hooks no</td></tr>
+</table>
+<div class="note sticky" style="right:-30px;top:-34px">Qt would only port the UI, and window hooking is Windows-only anyway. MFC it is.</div>
+</div>
+<div class="note graf" style="position:relative;display:inline-block;margin-left:40px">NO DLL PILE!!</div>
+
+<h2 id="v1-arch" data-nav="How it fits together">2 · How it fits together</h2>
+<div class="card" style="padding:28px 18px">
+<svg class="arch" viewBox="0 0 1000 520" width="100%">
+<defs><marker id="v1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#aaa"/></marker></defs>
+<g stroke="#222" stroke-width="2.5" font-size="14">
+<g class="box" data-key="CTrayApp" data-links="MoveSizeHook HotkeyManager" data-tip="Owns everything. Lives in the tray, no main window."><rect x="380" y="20" width="240" height="60" rx="6" fill="#fff27a"/><text x="500" y="47" text-anchor="middle" stroke="none">CTrayApp (CWinApp)</text><text x="500" y="67" text-anchor="middle" stroke="none" font-size="11">tray icon · menu · single instance</text></g>
+<g class="box" data-key="MoveSizeHook" data-links="CTrayApp DragSession WindowMover" data-tip="Out-of-context WinEvent hook. No DLL injection."><rect x="40" y="150" width="220" height="70" rx="6" fill="#cde4ff"/><text x="150" y="180" text-anchor="middle" stroke="none">MoveSizeHook</text><text x="150" y="200" text-anchor="middle" stroke="none" font-size="11">SetWinEventHook START/END</text></g>
+<g class="box" data-key="DragSession" data-links="MoveSizeHook SnapEngine" data-tip="Tracks cursor & window rect while dragging; works out which edge is being resized."><rect x="390" y="150" width="220" height="70" rx="6" fill="#cde4ff"/><text x="500" y="180" text-anchor="middle" stroke="none">DragSession</text><text x="500" y="200" text-anchor="middle" stroke="none" font-size="11">cursor + rect @60Hz, which edge?</text></g>
+<g class="box green" data-key="SnapEngine" data-links="DragSession Layout COverlayWnd" data-tip="Pure math: cursor + rect + layout -> what to highlight / where the window goes."><rect x="740" y="150" width="220" height="70" rx="6" fill="#d8f5d0"/><text x="850" y="180" text-anchor="middle" stroke="none">SnapEngine</text><text x="850" y="200" text-anchor="middle" stroke="none" font-size="11">pure C++, no Win32, testable</text></g>
+<g class="box green" data-key="Layout" data-links="SnapEngine CEditModeWnd CSettingsDlg" data-tip="Zones in 0..1 coords per monitor, survives resolution changes."><rect x="740" y="290" width="220" height="60" rx="6" fill="#d8f5d0"/><text x="850" y="317" text-anchor="middle" stroke="none">Layout (JSON)</text><text x="850" y="336" text-anchor="middle" stroke="none" font-size="11">zones · lines · keys · icons</text></g>
+<g class="box" id="v1-b-overlay" data-key="COverlayWnd" data-links="SnapEngine" data-tip="WS_EX_LAYERED | TRANSPARENT | TOPMOST, one per monitor."><rect x="390" y="290" width="220" height="70" rx="6" fill="#ffd9b3"/><text x="500" y="320" text-anchor="middle" stroke="none">COverlayWnd</text><text x="500" y="340" text-anchor="middle" stroke="none" font-size="11">layered, topmost, click-through</text></g>
+<g class="box" data-key="WindowMover" data-links="MoveSizeHook HotkeyManager" data-tip="SetWindowPos, compensating for invisible DWM borders."><rect x="40" y="290" width="220" height="70" rx="6" fill="#ffd9b3"/><text x="150" y="320" text-anchor="middle" stroke="none">WindowMover</text><text x="150" y="340" text-anchor="middle" stroke="none" font-size="11">SetWindowPos on drop</text></g>
+<g class="box" data-key="HotkeyManager" data-links="WindowMover CTrayApp" data-tip="RegisterHotKey(Win+NumN) -> move foreground window to a zone."><rect x="40" y="430" width="220" height="60" rx="6" fill="#fff"/><text x="150" y="465" text-anchor="middle" stroke="none">HotkeyManager</text></g>
+<g class="box" data-key="CEditModeWnd" data-links="Layout" data-tip="Full-screen editor: drag lines, merge/split zones, assign keys."><rect x="390" y="430" width="220" height="60" rx="6" fill="#fff"/><text x="500" y="465" text-anchor="middle" stroke="none">CEditModeWnd</text></g>
+<g class="box" data-key="CSettingsDlg" data-links="Layout" data-tip="Classic dialog from the resource editor."><rect x="740" y="430" width="220" height="60" rx="6" fill="#fff"/><text x="850" y="465" text-anchor="middle" stroke="none">CSettingsDlg (.rc)</text></g>
+<g class="wires" fill="none" stroke="#aaa" marker-end="url(#v1-a)">
+<path d="M420 80 L200 150"/><path d="M260 185 L390 185"/><path d="M610 185 L740 185"/><path d="M850 290 L850 220"/>
+<path d="M800 220 L560 290"/><path d="M150 220 L150 290"/><path d="M150 430 L150 360"/><path d="M500 430 C620 400 700 360 740 330"/><path d="M850 430 L850 350"/>
+</g></g>
+<g class="hand" font-size="20" fill="#1f4fbf"><text x="270" y="172">start/end</text><text x="625" y="172">rect, cursor</text><text x="590" y="270">"light up this"</text><text x="160" y="262">on END</text><text x="160" y="405">Win+Num7</text></g>
+</svg>
+<div class="note sticky" data-point=".green" style="left:-36px;top:200px">Green boxes = plain C++. The only part that could ever be ported.</div>
+<div class="note pink" data-point="#v1-b-overlay" style="right:-20px;top:330px">Overlay just <u>shows</u> the preview. The window moves on release.</div>
+</div>
+
+<h2 id="v1-gotchas" data-nav="Things that bite">3 · Things that bite</h2>
+<div class="card">
+<ul>
+<li><b>No live snapping during the drag</b> unless we inject a DLL into every app (AV hates it). So the overlay previews during the drag and the move is applied on drop, the same way FancyZones does.</li>
+<li><b>Admin windows</b> (Task Manager etc.) can't be moved by a normal-rights app. Option: "run elevated" setting.</li>
+<li><b>Invisible 7px borders</b> on Win10/11. Use <code>DWMWA_EXTENDED_FRAME_BOUNDS</code> so the <i>visible</i> edge lines up.</li>
+<li><b>Windows' own Snap</b> kicks in at screen edges and fights us. Suggest turning it off, or just live alongside it.</li>
+<li><b>Plain numpad keys</b> would break typing, so use a modifier (Win+Num or Ctrl+Alt+Num, configurable).</li>
+<li><b>Mixed DPI multi-monitor</b>: per-monitor layouts plus PerMonitorV2 manifest.</li>
+</ul>
+<div class="note scrib" style="right:10px;bottom:-20px">← resize: compare rect at START vs now = dragged edge</div>
+</div>
+
+<h2 id="v1-screens" data-nav="Screens">4 · Screens</h2>
+<div class="grid2">
+<div class="card"><b>① Idle: tray only</b>
+<svg viewBox="0 0 400 220" width="100%"><rect x="0" y="0" width="400" height="220" fill="#7aa6d6"/><rect x="0" y="190" width="400" height="30" fill="#222"/><rect x="230" y="60" width="150" height="128" fill="#fff" stroke="#222"/><g font-size="13"><text x="242" y="84">✓ Enabled</text><text x="242" y="110">  Edit zones…</text><text x="242" y="136">  Settings…</text><line x1="236" x2="374" y1="148" y2="148" stroke="#999"/><text x="242" y="172">  Exit</text></g><rect x="350" y="197" width="16" height="16" fill="#fff27a"/></svg>
+<div class="note scrib" style="left:20px;bottom:30px">right-click tray icon</div></div>
+
+<div class="card"><b>② Dragging: overlay appears</b>
+<svg viewBox="0 0 400 220" width="100%"><rect width="400" height="220" fill="#7aa6d6"/><rect width="400" height="220" fill="#000" opacity=".35"/><g stroke="#fff" stroke-width="2" fill="none"><rect x="4" y="4" width="128" height="104"/><rect x="136" y="4" width="128" height="104"/><rect x="268" y="4" width="128" height="104"/><rect x="4" y="112" width="128" height="104"/><rect x="136" y="112" width="128" height="104"/><rect x="268" y="112" width="128" height="104"/></g><g fill="#fff" font-size="14" text-anchor="middle"><text x="68" y="62">⬚ 7</text><text x="200" y="62">⬚ 8</text><text x="332" y="62">⬚ 9</text><text x="68" y="170">⬚ 1</text><text x="200" y="170">⬚ 2</text><text x="332" y="170">⬚ 3</text></g><rect x="160" y="80" width="90" height="60" fill="#eee" stroke="#222"/></svg>
+<div class="note sticky" style="right:-14px;top:-20px">icon + key in each zone's center</div></div>
+
+<div class="card"><b>③a Edge near a line: line lights up</b>
+<svg viewBox="0 0 400 220" width="100%"><rect width="400" height="220" fill="#7aa6d6"/><rect width="400" height="220" fill="#000" opacity=".35"/><g stroke="#fff" stroke-width="2"><line x1="133" y1="0" x2="133" y2="220" stroke="#ffe600" stroke-width="6"/><line x1="266" y1="0" x2="266" y2="220"/><line x1="0" y1="110" x2="400" y2="110"/></g><rect x="138" y="40" width="100" height="60" fill="#eee" stroke="#222"/><rect x="133" y="40" width="100" height="60" fill="none" stroke="#ffe600" stroke-dasharray="5 4" stroke-width="2"/></svg>
+<div class="note graf" style="left:150px;bottom:20px">SNAP!</div></div>
+
+<div class="card"><b>③b Cursor on the center icon: fill zone</b>
+<svg viewBox="0 0 400 220" width="100%"><rect width="400" height="220" fill="#7aa6d6"/><rect width="400" height="220" fill="#000" opacity=".35"/><rect x="4" y="4" width="128" height="104" fill="#ffe600" opacity=".55"/><g stroke="#fff" stroke-width="2" fill="none"><rect x="4" y="4" width="128" height="104"/><rect x="136" y="4" width="128" height="104"/><rect x="268" y="4" width="128" height="104"/></g><text x="68" y="62" text-anchor="middle" font-size="16">⬛ 7</text><path d="M72 58 l0 18 l5 -5 l6 10 l3 -2 l-6 -10 l7 0z" fill="#fff" stroke="#000"/></svg>
+<div class="note sticky" style="right:-10px;bottom:10px">only the icon counts, not the whole zone</div></div>
+
+<div class="card"><b>④ Edit mode</b>
+<svg viewBox="0 0 400 220" width="100%"><rect width="400" height="220" fill="#333"/><rect x="0" y="0" width="400" height="28" fill="#fff27a"/><text x="8" y="19" font-size="11">[+V] [+H] [Merge] [Del] [Mon ▾]   [Save] [Cancel]</text><g stroke="#0ff" stroke-width="2"><line x1="160" y1="28" x2="160" y2="220"/><line x1="0" y1="130" x2="400" y2="130"/></g><circle cx="160" cy="80" r="6" fill="#0ff"/><text x="168" y="84" fill="#0ff" font-size="12">↔ drag</text><rect x="200" y="150" width="180" height="56" fill="#fff"/><text x="208" y="170" font-size="11">zone 3 · key [Win+Num3 ▾]</text><text x="208" y="192" font-size="11">icon [⬚ ▾]</text></svg>
+<div class="note scrib" style="left:10px;bottom:6px">click zone = edit it</div></div>
+
+<div class="card"><b>⑤ Settings (.rc dialog)</b>
+<svg viewBox="0 0 400 220" width="100%"><rect x="20" y="6" width="360" height="208" fill="#fff" stroke="#222"/><rect x="20" y="6" width="360" height="24" fill="#ddd" stroke="#222"/><text x="28" y="23" font-size="12">WindowTamer settings</text><g font-size="12"><text x="32" y="56">☑ Start with Windows</text><text x="32" y="80">☐ Overlay only while Shift held</text><text x="32" y="106">Edge threshold   [ 16 ] px</text><text x="32" y="130">Icon radius      [ 32 ] px</text><text x="32" y="154">Opacity  ▬▬▬▬●▬▬▬  40%</text><text x="32" y="178">Hotkey modifier  [ Win ▾ ]</text><text x="250" y="204">[OK] [Cancel]</text></g></svg></div>
+</div>
+
+<h2 id="v1-order" data-nav="Order of work">5 · Order of work</h2>
+<div class="card">
+<ol>
+<li>Swap the repo to a VS2022 MFC solution (static MFC, <code>/MT</code>), tray + hook only. Check the exe is under 5 MB.</li>
+<li>Overlay window shown between drag start and end.</li>
+<li>DragSession + SnapEngine: highlight, then fill-zone on drop, then edge snap.</li>
+<li>Resize: snap only the dragged edge.</li>
+<li>Layout JSON in <code>%AppData%</code>, hotkeys.</li>
+<li>Edit mode.</li>
+<li>Settings dialog, autostart, icon.</li>
+</ol>
+</div>
+</section>
+</main><script>
+const $=(q,r=document)=>r.querySelector(q),$$=(q,r=document)=>[...r.querySelectorAll(q)];
+const plans=$$('.plan'),toc=$('#toc'),vers=$('#vers'),ptr=$('#ptr'),tip=$('#tip'),[prev,next]=$$('.nudge');
+const smooth=matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth';
+let plan,heads=[],links=[],knob,cur;
+// one tab per plan version, in page order (newest first); a page with one plan gets no tabs
+if(plans.length>1)vers.insertAdjacentHTML('afterbegin',plans.map(p=>`<a href="#${p.dataset.v}" title="${p.dataset.title}">${p.dataset.v}</a>`).join(''));
+function show(p){
+ if(p===plan)return;plan=p;plans.forEach(o=>o.hidden=o!==p);
+ $$('a[href^="#"]',vers).forEach(a=>a.classList.toggle('on',a.hash==='#'+p.dataset.v));
+ heads=$$('h2[id]',p);cur=null;
+ toc.innerHTML='<i id="knob"></i>'+heads.map(h=>`<a href="#${h.id}">${h.dataset.nav}</a>`).join('');
+ links=$$('a',toc);knob=$('#knob');ptr.innerHTML='';tip.style.display='none';toc.scrollLeft=0;
+}
+function mark(){ // knob + pink label follow the section on screen
+ let i=0;heads.forEach((h,n)=>{if(h.getBoundingClientRect().top<180)i=n});
+ if(scrollY>0&&innerHeight+scrollY>=document.documentElement.scrollHeight-4)i=heads.length-1;
+ const a=links[i];if(!a)return;knob.style.left=a.offsetLeft+a.offsetWidth/2+'px';
+ if(a!==cur){cur=a;links.forEach(l=>l.classList.toggle('on',l===a));
+  toc.scrollTo({left:a.offsetLeft+a.offsetWidth/2-toc.clientWidth/2,behavior:smooth});}
+}
+function arrows(){const over=toc.scrollWidth>toc.clientWidth+2;prev.hidden=next.hidden=!over}
+function go(){ // #v4 = a version, #v4-rulers = a section in it, nothing = the newest
+ const id=location.hash.slice(1),h=id&&document.getElementById(id);
+ show(plans.find(p=>p.dataset.v===id)||(h&&h.closest('.plan'))||plans[0]);arrows();
+ if(h)h.scrollIntoView({behavior:smooth});else scrollTo(0,0);mark();
+}
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;e.preventDefault();
+ if(location.hash===a.hash)go();else location.hash=a.hash;});
+prev.onclick=()=>toc.scrollBy({left:-toc.clientWidth*.7,behavior:smooth});
+next.onclick=()=>toc.scrollBy({left:toc.clientWidth*.7,behavior:smooth});
+toc.addEventListener('wheel',e=>{if(toc.scrollWidth>toc.clientWidth&&!e.deltaX){e.preventDefault();toc.scrollLeft+=e.deltaY}},{passive:false});
+addEventListener('hashchange',go);addEventListener('resize',()=>{arrows();mark()});
+addEventListener('scroll',()=>{ptr.innerHTML='';mark()},{passive:true});
+go();document.fonts?.ready.then(()=>{arrows();mark()});
+addEventListener('mousemove',e=>{document.body.style.setProperty('--mx',e.clientX+'px');document.body.style.setProperty('--my',e.clientY+'px');
+ if(tip.style.display=='block'){tip.style.left=e.clientX+16+'px';tip.style.top=e.clientY+16+'px';}});
+$$('.card').forEach(c=>{c.onmousemove=e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
+ c.style.transform=`perspective(900px) rotateY(${x*3}deg) rotateX(${-y*3}deg)`};c.onmouseleave=()=>c.style.transform='';});
+$$('.arch').forEach(s=>{const boxes=$$('g.box',s);
+ boxes.forEach(b=>{b.onmouseenter=()=>{const keep=[b.dataset.key,...b.dataset.links.split(' ')];
+   boxes.forEach(o=>o.classList.toggle('dim',!keep.includes(o.dataset.key)));tip.textContent=b.dataset.tip;tip.style.display='block'};
+  b.onmouseleave=()=>{boxes.forEach(o=>o.classList.remove('dim'));tip.style.display='none'};});});
+$$('.note[data-point]').forEach(n=>{n.onmouseenter=()=>{const tg=$$(n.dataset.point,n.closest('.plan'));tg.forEach(t=>t.classList.add('glow'));
+  const a=n.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;
+  ptr.innerHTML=tg.map(t=>{const b=t.getBoundingClientRect(),bx=b.left+b.width/2,by=b.top+b.height/2;
+  return `<path d="M${ax} ${ay} Q${(ax+bx)/2} ${Math.min(ay,by)-80} ${bx} ${by}" stroke="#ff2e88" stroke-width="3" fill="none" stroke-dasharray="8 6"><animate attributeName="stroke-dashoffset" from="28" to="0" dur=".6s" repeatCount="indefinite"/></path><circle cx="${bx}" cy="${by}" r="6" fill="#ff2e88"/>`}).join('')};
+ n.onmouseleave=()=>{$$('.glow').forEach(t=>t.classList.remove('glow'));ptr.innerHTML=''};});
+</script>
+</body></html>

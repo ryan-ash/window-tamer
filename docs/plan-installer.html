@@ -1,5 +1,7 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>WindowTamer — installer plan</title>
+<html lang="en"><head><meta charset="utf-8"><title>WindowTamer installer plan</title>
+<meta name="claude:search" content="Plan for the WindowTamer installer: install flow, updates, .NET runtime, what is kept and order of work. Dark grunge look with a block diagram, sticky notes and a contents strip on top. Setup, Inno Setup, design doc.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Permanent+Marker&family=JetBrains+Mono&family=Share+Tech+Mono&family=Rubik+Glitch&display=swap" rel="stylesheet">
 <style>
 :root{--neon:#39ff14;--hot:#ff2e88;--amber:#ffb000}
@@ -31,24 +33,41 @@ code{background:#000;color:var(--neon);padding:1px 5px;border:1px solid #333}
 b{color:#fff}li{margin:4px 0;transition:color .15s}li:hover{color:#fff}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 .glow{outline:2px solid var(--hot);outline-offset:4px;filter:drop-shadow(0 0 10px #ff2e88)}
-#toc{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;background:#0d0d0fee;border:1px solid var(--neon);box-shadow:0 0 18px #39ff1433;backdrop-filter:blur(6px);font-size:14px;min-width:300px}
-#toc button{all:unset;cursor:pointer;display:block;padding:8px 14px;color:var(--neon);width:100%;box-sizing:border-box}
-#toc button:after{content:"▾";float:right}#toc.closed button:after{content:"▸"}
-#toc ol{margin:0;padding:4px 14px 10px 36px}#toc.closed ol{display:none}
-#toc a{color:#ccc;text-decoration:none}#toc a:hover,#toc a.on{color:var(--hot)}
 #tip{position:fixed;pointer-events:none;z-index:30;background:#000;border:1px solid var(--neon);color:var(--neon);padding:6px 10px;font-size:13px;max-width:260px;display:none}
 #ptr{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:9}
 @media(max-width:800px){.grid2{grid-template-columns:1fr}.note{position:static;display:inline-block;margin:6px}main{padding:90px 40px}}
-#ver{position:fixed;top:12px;right:16px;z-index:21;background:#0d0d0fee;border:1px solid #ff2e88;box-shadow:0 0 14px #ff2e8833;font-size:13px;padding:6px 10px}
-#ver a{color:#aaa;text-decoration:none;margin:0 5px}#ver a:hover{color:#fff}#ver a.cur{color:#ff2e88;font-weight:bold}#ver span{color:#666}
 td.ok{color:#39ff14}td.no{color:#ff2e88}.chip{display:inline-block;background:#39ff14;color:#000;font-weight:bold;padding:1px 9px;margin:2px 4px 2px 10px;clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,6px 100%,0 50%)}
 ul.stretch li::marker{content:"★ ";color:#ffb000}
+html{scroll-padding-top:110px}h2{scroll-margin-top:0}
+#bar{position:fixed;top:0;left:18px;right:18px;z-index:20;display:flex;align-items:stretch;background:#0d0d0ff2;border-bottom:1px solid var(--neon);box-shadow:0 0 18px #39ff1433;backdrop-filter:blur(6px);font-size:14px}
+#vers{display:flex;align-items:center;gap:4px;padding:0 10px;border-right:1px solid #333;flex:none}
+#vers:empty{display:none}
+#vers a{color:#aaa;text-decoration:none;padding:6px 9px;border:1px solid transparent}
+#vers a:hover{color:#fff}#vers a.on{color:#000;background:var(--hot);font-weight:bold}
+#vers a.ext{border-color:#444}
+#toc{position:relative;display:flex;flex:1;min-width:0;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+#toc::-webkit-scrollbar{display:none}
+#toc:before{content:"";flex:1 0 0}#toc:after{content:"";flex:1 0 0}
+#toc a{position:relative;flex:none;scroll-snap-align:center;padding:12px 16px 20px;color:#ccc;text-decoration:none;white-space:nowrap}
+#toc a:before{content:"";position:absolute;left:0;right:0;bottom:10px;height:2px;background:#3a3a3a}
+#toc a:after{content:"";position:absolute;left:50%;bottom:7px;width:8px;height:8px;margin-left:-4px;background:#0d0d0f;border:1px solid #777;box-sizing:border-box;transform:rotate(45deg)}
+#toc a:hover{color:#fff}#toc a.on{color:var(--hot)}
+#knob{position:absolute;left:0;bottom:4px;width:14px;height:14px;margin-left:-7px;background:var(--hot);box-shadow:0 0 12px var(--hot);transform:rotate(45deg);transition:left .3s;z-index:1;pointer-events:none}
+.nudge{all:unset;cursor:pointer;color:var(--neon);padding:0 12px;font-size:20px;flex:none}.nudge:hover{color:#fff}.nudge[hidden]{display:none}
+#bar a:focus-visible,.nudge:focus-visible{outline:2px solid #00e5ff;outline-offset:-3px}
+.plan[hidden]{display:none}
+@media(max-width:800px){#bar{flex-wrap:wrap}#vers{width:100%;border-right:0;border-bottom:1px solid #333;padding:4px 8px;box-sizing:border-box}html{scroll-padding-top:140px}h1{font-size:clamp(34px,11vw,68px)!important}main{padding:130px 34px 80px!important}.card{overflow-x:auto}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.hand text{font-family:Caveat,cursive!important}
 </style>
-</head><body><div id="ver"><span>plan</span><a href="plan-v5.html">v5</a><a href="plan-installer.html" class="cur" title="installer">setup</a></div><div class="haz l"></div><div class="haz r"></div><nav id="toc" class="closed"><button>☰ CONTENTS</button><ol><li><a href="#what">What it is</a></li><li><a href="#flow">Install flow</a></li><li><a href="#upd">Updates</a></li><li><a href="#rt">.NET runtime</a></li><li><a href="#kept">What's kept</a></li><li><a href="#order">Order of work</a></li></ol></nav><div id="tip"></div><svg id="ptr"></svg><main>
+</head><body><div class="haz l"></div><div class="haz r"></div>
+<header id="bar"><nav id="vers" aria-label="Plan versions"><a class="ext" href="plan.html">app plan</a></nav><button class="nudge" aria-label="Scroll contents left">‹</button><nav id="toc" aria-label="Contents"></nav><button class="nudge" aria-label="Scroll contents right">›</button></header>
+<div id="tip"></div><svg id="ptr"></svg><main>
+<section class="plan" data-v="setup" data-title="installer">
 <h1>WindowTamer</h1>
 <div class="sub">installer plan · WindowTamer-Setup-0.x.exe · minimal, updatable, runtime baked in</div>
 
-<h2 id="what">1 · What it is</h2>
+<h2 id="what" data-nav="What it is">1 · What it is</h2>
 <div class="card" style="position:relative"><ul>
 <li><b>Tool:</b> Inno Setup 6, one script <code>installer/WindowTamer.iss</code>, built by <code>build-installer.cmd</code>.</li>
 <li><b>Minimal UI:</b> no wizard pages except a single "Installing…" progress page and a finish checkbox "Launch WindowTamer". No licence, no folder picker, no Start-menu-group page.</li>
@@ -56,7 +75,7 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
 <li><b>Output:</b> <code>build\installer\WindowTamer-Setup-0.4.0.exe</code>, about 60 MB because the runtime is inside.</li>
 </ul><div class="note sticky" style="right:20px;top:-30px">one click, done</div></div>
 
-<h2 id="flow">2 · Install flow</h2>
+<h2 id="flow" data-nav="Install flow">2 · Install flow</h2>
 <div class="card" style="position:relative">
 <svg class="arch" viewBox="0 0 1000 250" width="100%">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -70,7 +89,7 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
 </svg>
 <div class="note graf" style="left:30px;bottom:-20px" data-point=".arch g.box[data-key=c]">no "please close the app" nag</div></div>
 
-<h2 id="upd">3 · Updates</h2>
+<h2 id="upd" data-nav="Updates">3 · Updates</h2>
 <div class="card" style="position:relative"><ul>
 <li>Fixed <b>AppId GUID</b>: any version's setup finds the previous install and reuses its folder. Downgrades work the same way.</li>
 <li>The app gets a tiny <b>quit listener</b>: a named event <code>WindowTamer.Quit</code>; when set, it shuts down cleanly (saves state, removes tray icon). Older builds without it get <code>taskkill</code>.</li>
@@ -78,14 +97,14 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
 <li>Inno's <b>AppMutex</b> = <code>WindowTamer.SingleInstance</code> so the uninstaller also knows when it's running.</li>
 </ul><div class="note scrib" style="right:20px;bottom:-30px">in-app "check for updates" = later, not now</div></div>
 
-<h2 id="rt">4 · .NET runtime</h2>
+<h2 id="rt" data-nav=".NET runtime">4 · .NET runtime</h2>
 <div class="card"><ul>
 <li>The official <b>.NET 10 Desktop Runtime x64</b> installer from Microsoft is downloaded once at build time into <code>installer\redist\</code> (git-ignored) and packed into setup.</li>
 <li>Installed only if no 10.x WindowsDesktop runtime exists. It's machine-wide, so it shows one UAC prompt; already-present = zero prompts.</li>
 <li>The uninstaller leaves the runtime alone (other apps may use it).</li>
 </ul></div>
 
-<h2 id="kept">5 · What's kept</h2>
+<h2 id="kept" data-nav="What&#x27;s kept">5 · What's kept</h2>
 <div class="card" style="position:relative"><table>
 <tr><th>data</th><th>where</th><th>on update</th><th>on uninstall</th></tr>
 <tr><td>layout.txt, positions.txt, autoalign-exclude.txt</td><td>%APPDATA%\WindowTamer</td><td>untouched</td><td>kept (ask? no: kept)</td></tr>
@@ -93,29 +112,58 @@ ul.stretch li::marker{content:"★ ";color:#ffb000}
 <tr><td>start-with-Windows</td><td>HKCU\…\Run</td><td>path stays valid (same folder)</td><td>removed</td></tr>
 </table><div class="note pink" style="right:20px;top:-26px">install folder only holds the exe</div></div>
 
-<h2 id="order">6 · Order of work</h2>
+<h2 id="order" data-nav="Order of work">6 · Order of work</h2>
 <div class="card"><ol>
 <li>Quit listener in the app</li>
 <li>WindowTamer.iss + build-installer.cmd (publish, fetch runtime, compile)</li>
 <li>Test: fresh install, upgrade over a running 0.4 with configs, uninstall</li>
 <li>Ask Ash before attaching to a GitHub release</li>
 </ol></div>
+</section>
 </main><script>
-const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
-const toc=$('#toc');toc.querySelector('button').onclick=()=>toc.classList.toggle('closed');
-$$('#toc a').forEach(a=>a.onclick=e=>{e.preventDefault();$(a.getAttribute('href')).scrollIntoView({behavior:'smooth'});});
-const secs=$$('h2[id]'),ptr=$('#ptr'),tip=$('#tip');
-addEventListener('scroll',()=>{let cur=secs[0];secs.forEach(h=>{if(h.getBoundingClientRect().top<160)cur=h});
- $$('#toc a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')=='#'+cur.id));ptr.innerHTML='';},{passive:true});
+const $=(q,r=document)=>r.querySelector(q),$$=(q,r=document)=>[...r.querySelectorAll(q)];
+const plans=$$('.plan'),toc=$('#toc'),vers=$('#vers'),ptr=$('#ptr'),tip=$('#tip'),[prev,next]=$$('.nudge');
+const smooth=matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth';
+let plan,heads=[],links=[],knob,cur;
+// one tab per plan version, in page order (newest first); a page with one plan gets no tabs
+if(plans.length>1)vers.insertAdjacentHTML('afterbegin',plans.map(p=>`<a href="#${p.dataset.v}" title="${p.dataset.title}">${p.dataset.v}</a>`).join(''));
+function show(p){
+ if(p===plan)return;plan=p;plans.forEach(o=>o.hidden=o!==p);
+ $$('a[href^="#"]',vers).forEach(a=>a.classList.toggle('on',a.hash==='#'+p.dataset.v));
+ heads=$$('h2[id]',p);cur=null;
+ toc.innerHTML='<i id="knob"></i>'+heads.map(h=>`<a href="#${h.id}">${h.dataset.nav}</a>`).join('');
+ links=$$('a',toc);knob=$('#knob');ptr.innerHTML='';tip.style.display='none';toc.scrollLeft=0;
+}
+function mark(){ // knob + pink label follow the section on screen
+ let i=0;heads.forEach((h,n)=>{if(h.getBoundingClientRect().top<180)i=n});
+ if(scrollY>0&&innerHeight+scrollY>=document.documentElement.scrollHeight-4)i=heads.length-1;
+ const a=links[i];if(!a)return;knob.style.left=a.offsetLeft+a.offsetWidth/2+'px';
+ if(a!==cur){cur=a;links.forEach(l=>l.classList.toggle('on',l===a));
+  toc.scrollTo({left:a.offsetLeft+a.offsetWidth/2-toc.clientWidth/2,behavior:smooth});}
+}
+function arrows(){const over=toc.scrollWidth>toc.clientWidth+2;prev.hidden=next.hidden=!over}
+function go(){ // #v4 = a version, #v4-rulers = a section in it, nothing = the newest
+ const id=location.hash.slice(1),h=id&&document.getElementById(id);
+ show(plans.find(p=>p.dataset.v===id)||(h&&h.closest('.plan'))||plans[0]);arrows();
+ if(h)h.scrollIntoView({behavior:smooth});else scrollTo(0,0);mark();
+}
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;e.preventDefault();
+ if(location.hash===a.hash)go();else location.hash=a.hash;});
+prev.onclick=()=>toc.scrollBy({left:-toc.clientWidth*.7,behavior:smooth});
+next.onclick=()=>toc.scrollBy({left:toc.clientWidth*.7,behavior:smooth});
+toc.addEventListener('wheel',e=>{if(toc.scrollWidth>toc.clientWidth&&!e.deltaX){e.preventDefault();toc.scrollLeft+=e.deltaY}},{passive:false});
+addEventListener('hashchange',go);addEventListener('resize',()=>{arrows();mark()});
+addEventListener('scroll',()=>{ptr.innerHTML='';mark()},{passive:true});
+go();document.fonts?.ready.then(()=>{arrows();mark()});
 addEventListener('mousemove',e=>{document.body.style.setProperty('--mx',e.clientX+'px');document.body.style.setProperty('--my',e.clientY+'px');
  if(tip.style.display=='block'){tip.style.left=e.clientX+16+'px';tip.style.top=e.clientY+16+'px';}});
 $$('.card').forEach(c=>{c.onmousemove=e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
  c.style.transform=`perspective(900px) rotateY(${x*3}deg) rotateX(${-y*3}deg)`};c.onmouseleave=()=>c.style.transform='';});
-const boxes=$$('.arch g.box');
-boxes.forEach(b=>{b.onmouseenter=()=>{const keep=[b.dataset.key,...b.dataset.links.split(' ')];
-  boxes.forEach(o=>o.classList.toggle('dim',!keep.includes(o.dataset.key)));tip.textContent=b.dataset.tip;tip.style.display='block'};
- b.onmouseleave=()=>{boxes.forEach(o=>o.classList.remove('dim'));tip.style.display='none'};});
-$$('.note[data-point]').forEach(n=>{n.onmouseenter=()=>{const tg=$$(n.dataset.point);tg.forEach(t=>t.classList.add('glow'));
+$$('.arch').forEach(s=>{const boxes=$$('g.box',s);
+ boxes.forEach(b=>{b.onmouseenter=()=>{const keep=[b.dataset.key,...b.dataset.links.split(' ')];
+   boxes.forEach(o=>o.classList.toggle('dim',!keep.includes(o.dataset.key)));tip.textContent=b.dataset.tip;tip.style.display='block'};
+  b.onmouseleave=()=>{boxes.forEach(o=>o.classList.remove('dim'));tip.style.display='none'};});});
+$$('.note[data-point]').forEach(n=>{n.onmouseenter=()=>{const tg=$$(n.dataset.point,n.closest('.plan'));tg.forEach(t=>t.classList.add('glow'));
   const a=n.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;
   ptr.innerHTML=tg.map(t=>{const b=t.getBoundingClientRect(),bx=b.left+b.width/2,by=b.top+b.height/2;
   return `<path d="M${ax} ${ay} Q${(ax+bx)/2} ${Math.min(ay,by)-80} ${bx} ${by}" stroke="#ff2e88" stroke-width="3" fill="none" stroke-dasharray="8 6"><animate attributeName="stroke-dashoffset" from="28" to="0" dur=".6s" repeatCount="indefinite"/></path><circle cx="${bx}" cy="${by}" r="6" fill="#ff2e88"/>`}).join('')};

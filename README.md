@@ -34,4 +34,4 @@ tests\build.cmd    :: zone / snapping tests
 
 - `src/core`: zone model and snapping logic in plain C++, covered by `tests/`
 - `src/app`: the tray app (Win32/MFC): window hooks, overlay, menus, settings
-- `docs/plan.html`: design notes and roadmap, versioned (v1 → v4)
+- `docs/plan.html`: design notes and roadmap, all versions (v1 → v5) in one page
